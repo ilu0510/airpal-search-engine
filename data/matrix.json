@@ -1,0 +1,818 @@
+{
+  "meta": {
+    "name": "AirPal Data Matrix",
+    "description": "Every analytical capability AirPal can produce, derived from the Features Document Matrix. Each record is one matrix cell: a movement metric (row) crossed with a data source (column). The search engine answers user questions ONLY from these records.",
+    "movement_metrics": [
+      "Zone Footfall",
+      "Zone Dwell Time",
+      "Traffic Heatmap",
+      "Dwell Heatmap",
+      "Pathway Flow",
+      "Peak/Off-Peak",
+      "Store Entry/Capture Rate",
+      "Active/Passive Engagement",
+      "App Search Queries",
+      "Challenge Completions",
+      "Navigation Requests",
+      "Commerce Interactions"
+    ],
+    "data_sources": {
+      "airport": ["Flight (FIDS)", "Gate", "POS", "Security"],
+      "airpal": ["App Search Queries", "Challenge Completions", "Navigation Requests", "Commerce Interaction", "Active/Passive Engagement"]
+    },
+    "canonical_dependencies": [
+      "Base zone footfall tracking",
+      "Base zone dwell time tracking",
+      "Base traffic heatmap",
+      "Base dwell heatmap",
+      "Base pathway flow tracking (high beacon density)",
+      "Base peak/off-peak temporal analysis",
+      "Store-level passby/capture tracking (beacon density near storefronts)",
+      "Flight number tagging pipeline (passenger enters flight number in app)",
+      "FIDS integration",
+      "POS data integration (requires concessionaire cooperation)",
+      "Security throughput data feed",
+      "In-app search functionality",
+      "Challenge system",
+      "Navigation feature",
+      "Commerce features",
+      "Active/passive engagement classification logic"
+    ]
+  },
+  "cells": [
+    {
+      "id": "footfall_flight",
+      "row": "Zone Footfall",
+      "column": "Flight (FIDS)",
+      "what_it_is": "Breaks each zone's visitor count down by which flights were departing during that time window, showing which flights contribute what proportion of each zone's traffic.",
+      "decision_enabled": "The Head of Commercial assesses how dependent each zone's traffic is on specific flight types or routes. Zones reliant on one or two flights are commercially fragile — informs lease pricing, staffing to the flight mix, and contingency planning for schedule changes.",
+      "dependencies": ["Flight number tagging pipeline (passenger enters flight number in app)", "FIDS integration", "Base zone footfall tracking"],
+      "difficulty": "Moderate"
+    },
+    {
+      "id": "footfall_gate",
+      "row": "Zone Footfall",
+      "column": "Gate",
+      "what_it_is": "Shows how different gate assignments change which zones passengers walk through, quantifying the commercial exposure each gate allocation creates or destroys.",
+      "decision_enabled": "Quantifies the footfall cost of each gate allocation — evidence for seasonal gate planning, justification for commercial investment near underserved gates, and modelling footfall impact before an airline is reassigned.",
+      "dependencies": ["Flight number tagging pipeline (passenger enters flight number in app)", "FIDS integration", "Base zone footfall tracking"],
+      "difficulty": "Moderate"
+    },
+    {
+      "id": "footfall_pos",
+      "row": "Zone Footfall",
+      "column": "POS",
+      "what_it_is": "Calculates the conversion rate from zone exposure to spending (transactions / footfall), producing a capture rate and revenue-per-exposed-passenger metric for each commercial zone.",
+      "decision_enabled": "Identifies underperforming tenants (high footfall, low conversion), sets lease pricing on demonstrated revenue productivity, and calculates realistic MAG levels for new concessions.",
+      "dependencies": ["POS data integration (requires concessionaire cooperation)", "Base zone footfall tracking"],
+      "difficulty": "Moderate technically, but high difficulty in data access — POS integration needs concessionaire cooperation and contractual negotiation."
+    },
+    {
+      "id": "footfall_security",
+      "row": "Zone Footfall",
+      "column": "Security",
+      "what_it_is": "Shows how security queue length and processing time affect passenger volumes in downstream commercial zones — how many fewer passengers reach each zone when security is slow.",
+      "decision_enabled": "Calculates the footfall cost of security bottlenecks per zone; a revenue-protection argument to operations for adding security lanes or adjusting staffing.",
+      "dependencies": ["Security throughput data feed", "Base zone footfall tracking"],
+      "difficulty": "Moderate"
+    },
+    {
+      "id": "footfall_search",
+      "row": "Zone Footfall",
+      "column": "App Search Queries",
+      "what_it_is": "Shows how many passengers who searched for a category (food, pharmacy, duty-free, lounge) subsequently visited each zone — connecting expressed intent to physical movement (search-to-visit conversion).",
+      "decision_enabled": "Reveals whether passengers who want something actually reach it, and surfaces latent demand (searches for categories that don't exist), giving evidence to recruit new concessions.",
+      "dependencies": ["In-app search functionality", "Base zone footfall tracking"],
+      "difficulty": "Moderate"
+    },
+    {
+      "id": "footfall_challenge",
+      "row": "Zone Footfall",
+      "column": "Challenge Completions",
+      "what_it_is": "Shows the footfall increase in zones where challenges end — comparing zone traffic before/after deployment and between challenge-attributed and organic visitors.",
+      "decision_enabled": "Quantifies the incremental footfall gamification delivers to each zone — the primary proof-of-value metric for sponsored challenges and AirPal's SaaS subscription.",
+      "dependencies": ["Challenge system", "Base zone footfall tracking"],
+      "difficulty": "Moderate"
+    },
+    {
+      "id": "footfall_navigation",
+      "row": "Zone Footfall",
+      "column": "Navigation Requests",
+      "what_it_is": "Shows how many passengers who requested navigation to a destination subsequently arrived at the zone containing it — measuring wayfinding success rate.",
+      "decision_enabled": "Product team finds destinations where navigation fails; commercial team measures what percentage of each zone's visitors arrived via AirPal navigation.",
+      "dependencies": ["Navigation feature", "Base zone footfall tracking"],
+      "difficulty": "Moderate"
+    },
+    {
+      "id": "footfall_commerce",
+      "row": "Zone Footfall",
+      "column": "Commerce Interaction",
+      "what_it_is": "Shows how many passengers who interacted with commerce features (browsed menus, viewed listings, tapped ordering links) subsequently visited the zone containing that outlet — the digital-to-physical conversion rate.",
+      "decision_enabled": "Measures conversion from digital browsing to physical visit (online-to-offline attribution), quantifying the commerce layer as a demand-generation channel.",
+      "dependencies": ["Commerce features", "Base zone footfall tracking"],
+      "difficulty": "Moderate"
+    },
+    {
+      "id": "footfall_active_passive",
+      "row": "Zone Footfall",
+      "column": "Active/Passive Engagement",
+      "what_it_is": "Splits zone footfall into passengers actively engaging with the app versus passively present — the commercially available audience versus total headcount (active audience ratio).",
+      "decision_enabled": "Reframes zone performance: a busy zone with a low active ratio may have less commercial opportunity than a quieter zone with a high active ratio. Corrects footfall-based lease pricing.",
+      "dependencies": ["Active/passive engagement classification logic", "Base zone footfall tracking"],
+      "difficulty": "Moderate"
+    },
+
+    {
+      "id": "dwell_flight",
+      "row": "Zone Dwell Time",
+      "column": "Flight (FIDS)",
+      "what_it_is": "Shows how long passengers on different flight types (long-haul, short-haul, domestic) linger in each commercial zone.",
+      "decision_enabled": "Aligns retail offers and promotional scheduling to the segments that actually dwell (e.g. target long-haul departure windows if they dwell longest).",
+      "dependencies": ["Flight number tagging pipeline (passenger enters flight number in app)", "FIDS integration", "Base zone dwell time tracking"],
+      "difficulty": "Moderate"
+    },
+    {
+      "id": "dwell_gate",
+      "row": "Zone Dwell Time",
+      "column": "Gate",
+      "what_it_is": "Shows how gate location affects dwell in commercial zones — nearby-gate passengers may browse longer, distant-gate passengers rush through.",
+      "decision_enabled": "Quantifies the dwell penalty of remote gate assignments and, combined with revenue-per-minute, converts it into an estimated revenue difference per gate scenario.",
+      "dependencies": ["Flight number tagging pipeline (passenger enters flight number in app)", "FIDS integration", "Base zone dwell time tracking"],
+      "difficulty": "Moderate"
+    },
+    {
+      "id": "dwell_pos",
+      "row": "Zone Dwell Time",
+      "column": "POS",
+      "what_it_is": "Calculates revenue per minute of dwell for every commercial zone — the single most commercially important metric in airport retail.",
+      "decision_enabled": "Evaluates zones on conversion efficiency rather than gross sales, sets dwell-adjusted lease pricing, and quantifies the exact financial return of increasing dwell in a zone.",
+      "dependencies": ["POS data integration (requires concessionaire cooperation)", "Base zone dwell time tracking"],
+      "difficulty": "Moderate technically once both feeds exist; POS access is the bottleneck."
+    },
+    {
+      "id": "dwell_security",
+      "row": "Zone Dwell Time",
+      "column": "Security",
+      "what_it_is": "Correlates security wait times with subsequent commercial zone dwell — the dwell reduction after a long security experience versus a short one.",
+      "decision_enabled": "Quantifies the 'security queue tax' on commercial dwell, turning security staffing from an operational-cost discussion into a revenue-protection one.",
+      "dependencies": ["Security throughput data feed", "Base zone dwell time tracking"],
+      "difficulty": "Moderate"
+    },
+    {
+      "id": "dwell_search",
+      "row": "Zone Dwell Time",
+      "column": "App Search Queries",
+      "what_it_is": "Shows how long passengers who searched for a category dwell in the zone containing it, compared to passengers who arrived without search intent (the dwell premium of intent).",
+      "decision_enabled": "If intent-bearing passengers dwell longer, stimulating pre-visit intent becomes one of the most effective levers for increasing commercially productive dwell.",
+      "dependencies": ["In-app search functionality", "Base zone dwell time tracking"],
+      "difficulty": "Moderate"
+    },
+    {
+      "id": "dwell_challenge",
+      "row": "Zone Dwell Time",
+      "column": "Challenge Completions",
+      "what_it_is": "Compares dwell in a zone between passengers who arrived via a challenge versus organically — whether gamification produces commercially productive lingering or just a quick visit.",
+      "decision_enabled": "Assesses whether challenges deliver engaged visitors or drive-by traffic; drives sponsored-challenge pricing (footfall + dwell is worth more than footfall alone).",
+      "dependencies": ["Challenge system", "Base zone dwell time tracking"],
+      "difficulty": "Moderate"
+    },
+    {
+      "id": "dwell_navigation",
+      "row": "Zone Dwell Time",
+      "column": "Navigation Requests",
+      "what_it_is": "Shows how long passengers who navigated to a zone dwell there versus passengers who arrived without navigation assistance.",
+      "decision_enabled": "Reveals whether confident (navigation-assisted) passengers linger and browse or leave quickly; informs whether navigation should end with a discovery prompt.",
+      "dependencies": ["Navigation feature", "Base zone dwell time tracking"],
+      "difficulty": "Moderate"
+    },
+    {
+      "id": "dwell_commerce",
+      "row": "Zone Dwell Time",
+      "column": "Commerce Interaction",
+      "what_it_is": "Shows whether passengers who interacted with commerce features dwell longer in the relevant zone — whether digital pre-engagement increases physical engagement.",
+      "decision_enabled": "If commerce-pre-engaged passengers dwell longer, it justifies investment in commerce-layer content quality (better menus, photos, descriptions).",
+      "dependencies": ["Commerce features", "Base zone dwell time tracking"],
+      "difficulty": "Moderate"
+    },
+    {
+      "id": "dwell_active_passive",
+      "row": "Zone Dwell Time",
+      "column": "Active/Passive Engagement",
+      "what_it_is": "Splits dwell into active dwell (app interactions during the dwell period) and passive dwell (stationary, no engagement) — commercially productive presence versus inert sitting.",
+      "decision_enabled": "AirPal's core ROI metric: tracks the active/passive dwell ratio over time and whether gamification converts passive dwell into active engagement, with a calculable value.",
+      "dependencies": ["Active/passive engagement classification logic", "Base zone dwell time tracking"],
+      "difficulty": "Moderate"
+    },
+
+    {
+      "id": "search_flight",
+      "row": "App Search Queries",
+      "column": "Flight (FIDS)",
+      "what_it_is": "Correlates what passengers search for with their flight type — search-intent patterns by route type, airline, and destination.",
+      "decision_enabled": "Discovers which passenger segments want which products; informs tenant mix near specific departure areas and digital-signage targeting by departing flight type.",
+      "dependencies": ["In-app search functionality", "Flight number tagging pipeline (passenger enters flight number in app)", "FIDS integration"],
+      "difficulty": "Moderate"
+    },
+    {
+      "id": "search_gate",
+      "row": "App Search Queries",
+      "column": "Gate",
+      "what_it_is": "Shows what passengers search for based on their gate assignment — whether remote-gate passengers search differently than nearby-gate passengers.",
+      "decision_enabled": "Quantifies unmet demand at underserved gate areas (e.g. remote-gate passengers searching for 'coffee'), justifying grab-and-go outlets or satellite pickup points.",
+      "dependencies": ["In-app search functionality", "Flight number tagging pipeline (passenger enters flight number in app)", "FIDS integration"],
+      "difficulty": "Simple",
+      "note": "Niche; largely covered by Zone Footfall x Gate."
+    },
+    {
+      "id": "search_pos",
+      "row": "App Search Queries",
+      "column": "POS",
+      "what_it_is": "Correlates what passengers searched for with what was actually purchased — testing whether expressed intent predicts purchasing behaviour.",
+      "decision_enabled": "Gives each search query a quantifiable revenue value (foundation for pricing AirPal's commerce feature) and reveals unmet demand (searches with zero matching purchases).",
+      "dependencies": ["In-app search functionality", "POS data integration (requires concessionaire cooperation)"],
+      "difficulty": "Complex — requires correlating search events with POS transactions at the zone-and-time-window level and category matching."
+    },
+    {
+      "id": "search_security",
+      "row": "App Search Queries",
+      "column": "Security",
+      "what_it_is": "Tests whether passengers who experienced long security waits search for different things than those who cleared quickly — whether stress changes intent.",
+      "decision_enabled": "Could let AirPal adapt recommendations to inferred security experience (comfort items for stressed passengers vs exploration for relaxed ones). Actionability limited.",
+      "dependencies": ["In-app search functionality", "Security throughput data feed"],
+      "difficulty": "Moderate"
+    },
+
+    {
+      "id": "challenge_flight",
+      "row": "Challenge Completions",
+      "column": "Flight (FIDS)",
+      "what_it_is": "Shows challenge completion rates segmented by flight type — which passenger segments engage most with gamification.",
+      "decision_enabled": "Optimises challenge targeting by segment and lets sponsored-challenge buyers pick time slots aligned to the most responsive flight types (segment-based pricing).",
+      "dependencies": ["Challenge system", "Flight number tagging pipeline (passenger enters flight number in app)", "FIDS integration"],
+      "difficulty": "Moderate"
+    },
+    {
+      "id": "challenge_gate",
+      "row": "Challenge Completions",
+      "column": "Gate",
+      "what_it_is": "Shows whether passengers assigned to different gates complete challenges at different rates — whether gate location affects willingness to engage.",
+      "decision_enabled": "Adjusts challenge design by gate (shorter challenges for remote gates). Also validates the core thesis: removing time-pressure anxiety (via time-to-gate reassurance) unlocks engagement.",
+      "dependencies": ["Challenge system", "Flight number tagging pipeline (passenger enters flight number in app)", "FIDS integration"],
+      "difficulty": "Simple"
+    },
+    {
+      "id": "challenge_pos",
+      "row": "Challenge Completions",
+      "column": "POS",
+      "what_it_is": "Correlates challenge completions with subsequent purchases — whether passengers who completed a challenge near a commercial zone actually spent money there.",
+      "decision_enabled": "The ultimate ROI metric for gamification and sponsored challenges; sponsored-challenge pricing grounded in demonstrated revenue uplift.",
+      "dependencies": ["Challenge system", "POS data integration (requires concessionaire cooperation)"],
+      "difficulty": "Complex — statistical methodology needed to isolate the challenge effect from organic spending."
+    },
+    {
+      "id": "challenge_security",
+      "row": "Challenge Completions",
+      "column": "Security",
+      "what_it_is": "Tests whether passengers who experienced long security waits complete challenges at lower rates — whether operational stress suppresses gamification engagement.",
+      "decision_enabled": "Strengthens the commercial argument for security improvements and informs whether the app should detect post-security stress and offer a calming first challenge.",
+      "dependencies": ["Challenge system", "Security throughput data feed"],
+      "difficulty": "Moderate"
+    },
+
+    {
+      "id": "traffic_heatmap_flight",
+      "row": "Traffic Heatmap",
+      "column": "Flight (FIDS)",
+      "what_it_is": "Filters the terminal traffic heatmap by flight type, showing separate visual overlays of where long-haul, short-haul, and domestic passengers walk.",
+      "decision_enabled": "Reveals that different flight types produce different walking patterns even where aggregate traffic looks uniform; informs retail placement along flight-type-specific routes.",
+      "dependencies": ["Flight number tagging pipeline (passenger enters flight number in app)", "FIDS integration", "Base traffic heatmap"],
+      "difficulty": "Moderate"
+    },
+    {
+      "id": "traffic_heatmap_gate",
+      "row": "Traffic Heatmap",
+      "column": "Gate",
+      "what_it_is": "Filters the traffic heatmap by gate assignment, visualising which gate allocations route passengers through commercial zones and which bypass them.",
+      "decision_enabled": "A visual communication tool for gate-to-zone routing in planning meetings.",
+      "dependencies": ["Flight number tagging pipeline (passenger enters flight number in app)", "FIDS integration", "Base traffic heatmap"],
+      "difficulty": "Moderate",
+      "note": "Largely redundant with Pathway Flow x Gate, which is more quantifiable. Heatmap is better for presentations."
+    },
+    {
+      "id": "traffic_heatmap_pos",
+      "row": "Traffic Heatmap",
+      "column": "POS",
+      "what_it_is": "Overlays transaction data onto the traffic heatmap, mapping spending volumes against passenger flow through each zone.",
+      "decision_enabled": "Limited — traffic volume is a blunter denominator than dwell. A high-traffic transit corridor shows a misleadingly bad conversion rate.",
+      "dependencies": ["POS data integration (requires concessionaire cooperation)", "Base traffic heatmap"],
+      "difficulty": "Moderate",
+      "note": "Redundant with POS x Zone Dwell Time, which answers the same questions more accurately."
+    },
+    {
+      "id": "traffic_heatmap_security",
+      "row": "Traffic Heatmap",
+      "column": "Security",
+      "what_it_is": "Shows how security bottlenecks alter passenger flow patterns — when queues are long, passengers rush directly to gates rather than browsing.",
+      "decision_enabled": "A visual tool; can surface micro-behaviours (e.g. passengers clustering post-security) that suggest a grab-and-go opportunity.",
+      "dependencies": ["Security throughput data feed", "Base traffic heatmap"],
+      "difficulty": "Moderate",
+      "note": "Largely redundant with Security x Zone Footfall and Security x Pathway Flow."
+    },
+    {
+      "id": "traffic_heatmap_search",
+      "row": "Traffic Heatmap",
+      "column": "App Search Queries",
+      "what_it_is": "Filters the traffic heatmap to show only the walking patterns of passengers who searched for a specific category.",
+      "decision_enabled": "Could show whether category-searchers follow signage efficiently or wander (wayfinding quality by category).",
+      "dependencies": ["In-app search functionality", "Base traffic heatmap"],
+      "difficulty": "Moderate",
+      "note": "Better analysed via App Search Queries x Pathway Flow (structured route data)."
+    },
+    {
+      "id": "traffic_heatmap_challenge",
+      "row": "Traffic Heatmap",
+      "column": "Challenge Completions",
+      "what_it_is": "Shows the visual change in terminal traffic before and after challenge deployment — the heatmap shifts as passengers follow challenge routes.",
+      "decision_enabled": "A compelling before/after visual for pitch decks and investor presentations.",
+      "dependencies": ["Challenge system", "Base traffic heatmap"],
+      "difficulty": "Simple",
+      "note": "Analytically redundant with Challenge x Zone Footfall and Challenge x Pathway Flow."
+    },
+    {
+      "id": "traffic_heatmap_navigation",
+      "row": "Traffic Heatmap",
+      "column": "Navigation Requests",
+      "what_it_is": "Filters the traffic heatmap to show only passengers actively following navigation directions — the routes the algorithm sends people on.",
+      "decision_enabled": "Primarily a product tool: verify the routing algorithm sends sensible paths and doesn't create bottlenecks; add load-balancing where needed.",
+      "dependencies": ["Navigation feature", "Base traffic heatmap"],
+      "difficulty": "Simple"
+    },
+    {
+      "id": "traffic_heatmap_commerce",
+      "row": "Traffic Heatmap",
+      "column": "Commerce Interaction",
+      "what_it_is": "Filters the traffic heatmap to show only passengers who interacted with commerce features — where digitally engaged passengers physically go.",
+      "decision_enabled": "Limited standalone value; a visual version of Commerce x Zone Footfall.",
+      "dependencies": ["Commerce features", "Base traffic heatmap"],
+      "difficulty": "Simple",
+      "note": "Better expressed as the Commerce x Zone Footfall conversion rate."
+    },
+    {
+      "id": "traffic_heatmap_active_passive",
+      "row": "Traffic Heatmap",
+      "column": "Active/Passive Engagement",
+      "what_it_is": "Filters the traffic heatmap to show only actively engaged passengers — where the commercially receptive audience walks versus the full population.",
+      "decision_enabled": "A strong presentation visual showing engaged users concentrated in commercial zones rather than at gates; can reveal infrastructure 'cold spots' (poor signal).",
+      "dependencies": ["Active/passive engagement classification logic", "Base traffic heatmap"],
+      "difficulty": "Simple",
+      "note": "Analytically redundant with the active/passive zone footfall split."
+    },
+
+    {
+      "id": "navigation_flight",
+      "row": "Navigation Requests",
+      "column": "Flight (FIDS)",
+      "what_it_is": "Shows when and how different flight types use navigation — request frequency, destinations, and time-before-departure when navigation is first used.",
+      "decision_enabled": "Product insight: tailor onboarding and navigation detail by inferred passenger type; pre-position wayfinding content for newly launched routes.",
+      "dependencies": ["Navigation feature", "Flight number tagging pipeline (passenger enters flight number in app)", "FIDS integration"],
+      "difficulty": "Simple"
+    },
+    {
+      "id": "navigation_gate",
+      "row": "Navigation Requests",
+      "column": "Gate",
+      "what_it_is": "Shows navigation request frequency and timing by gate assignment — whether remote-gate passengers request navigation more often or earlier.",
+      "decision_enabled": "Prioritises navigation accuracy in specific terminal areas and can identify physical wayfinding flaws (e.g. confusing level changes) for the facilities team.",
+      "dependencies": ["Navigation feature", "Flight number tagging pipeline (passenger enters flight number in app)", "FIDS integration"],
+      "difficulty": "Simple"
+    },
+    {
+      "id": "navigation_pos",
+      "row": "Navigation Requests",
+      "column": "POS",
+      "what_it_is": "Tests whether passengers who used navigation to reach a commercial destination spent more than those who found it on their own.",
+      "decision_enabled": "Shows whether wayfinding delivers commercially ready passengers; a possible argument for concessionaires to invest in their AirPal listings (navigated-to = higher basket).",
+      "dependencies": ["Navigation feature", "POS data integration (requires concessionaire cooperation)"],
+      "difficulty": "Moderate"
+    },
+    {
+      "id": "navigation_security",
+      "row": "Navigation Requests",
+      "column": "Security",
+      "what_it_is": "Tests whether passengers who experienced long security waits use navigation more heavily — whether stress increases reliance on wayfinding.",
+      "decision_enabled": "Validates that wayfinding is most valued when passengers most need it; can prompt the app to broaden a stressed passenger's intent beyond just reaching the gate.",
+      "dependencies": ["Navigation feature", "Security throughput data feed"],
+      "difficulty": "Simple"
+    },
+
+    {
+      "id": "dwell_heatmap_flight",
+      "row": "Dwell Heatmap",
+      "column": "Flight (FIDS)",
+      "what_it_is": "Overlays dwell intensity on the terminal floor plan filtered by flight type — where passengers lingered, broken down by which flights produced that dwell.",
+      "decision_enabled": "Identifies which flight types drive dwell in which zones; informs promotional and staffing alignment to the departing flight mix and flags schedule-vulnerable zones.",
+      "dependencies": ["Flight number tagging pipeline (passenger enters flight number in app)", "FIDS integration", "Base dwell heatmap"],
+      "difficulty": "Moderate"
+    },
+    {
+      "id": "dwell_heatmap_gate",
+      "row": "Dwell Heatmap",
+      "column": "Gate",
+      "what_it_is": "Shows how different gate assignments change dwell patterns — which allocations produce high commercial-zone dwell and which strand passengers in gate holdrooms.",
+      "decision_enabled": "Quantifies the dwell cost of each gate allocation; justifies capital investment in commercial offerings near high-dwell gate areas that lack retail.",
+      "dependencies": ["Flight number tagging pipeline (passenger enters flight number in app)", "FIDS integration", "Base dwell heatmap"],
+      "difficulty": "Moderate"
+    },
+    {
+      "id": "dwell_heatmap_pos",
+      "row": "Dwell Heatmap",
+      "column": "POS",
+      "what_it_is": "Overlays spending data onto the dwell heatmap, turning a time-based visualisation into a revenue-based one — where lingering was worth money and where it wasn't.",
+      "decision_enabled": "Visually identifies zones where high dwell fails to convert (tenant/merchandising problem) and where short dwell produces high revenue. Good for board and capital-planning meetings.",
+      "dependencies": ["POS data integration (requires concessionaire cooperation)", "Base dwell heatmap"],
+      "difficulty": "Moderate",
+      "note": "Serves a presentation function; analytically similar to POS x Zone Dwell Time."
+    },
+    {
+      "id": "dwell_heatmap_security",
+      "row": "Dwell Heatmap",
+      "column": "Security",
+      "what_it_is": "Filters the dwell heatmap by security wait experience — comparing dwell patterns of passengers who cleared quickly versus those who waited.",
+      "decision_enabled": "A compelling presentation visual for the commercial cost of security inefficiency; can reveal that stress redistributes dwell toward comfort concessions (coffee) rather than retail.",
+      "dependencies": ["Security throughput data feed", "Base dwell heatmap"],
+      "difficulty": "Moderate",
+      "note": "Analytical value largely captured by Security x Zone Dwell Time."
+    },
+    {
+      "id": "dwell_heatmap_search",
+      "row": "Dwell Heatmap",
+      "column": "App Search Queries",
+      "what_it_is": "Filters the dwell heatmap to show only dwell from passengers who searched for a specific category — where intent-bearing passengers stop and linger.",
+      "decision_enabled": "Reveals mismatches — high dwell where a searched-for category doesn't exist signals unmet demand (e.g. passengers sitting on the floor near power outlets = need for charging stations).",
+      "dependencies": ["In-app search functionality", "Base dwell heatmap"],
+      "difficulty": "Moderate",
+      "note": "Underlying data better analysed via Search x Zone Dwell Time."
+    },
+    {
+      "id": "dwell_heatmap_challenge",
+      "row": "Dwell Heatmap",
+      "column": "Challenge Completions",
+      "what_it_is": "Shows the visual change in terminal dwell patterns before and after challenge deployment.",
+      "decision_enabled": "A compelling presentation visual for investor decks and airport prospect pitches; can reveal challenges cannibalising a nearby zone's dwell.",
+      "dependencies": ["Challenge system", "Base dwell heatmap"],
+      "difficulty": "Simple",
+      "note": "Analytically redundant with Challenge x Zone Dwell Time."
+    },
+    {
+      "id": "dwell_heatmap_navigation",
+      "row": "Dwell Heatmap",
+      "column": "Navigation Requests",
+      "what_it_is": "Shows dwell patterns of passengers who were navigating to a destination — where they paused or lingered along their route.",
+      "decision_enabled": "Reveals incidental commercial engagement along routes (positive) or confusing junctions where passengers pause (wayfinding friction to fix).",
+      "dependencies": ["Navigation feature", "Base dwell heatmap"],
+      "difficulty": "Simple"
+    },
+    {
+      "id": "dwell_heatmap_commerce",
+      "row": "Dwell Heatmap",
+      "column": "Commerce Interaction",
+      "what_it_is": "Shows dwell patterns of passengers who interacted with commerce features — where they lingered after browsing digital content.",
+      "decision_enabled": "Can pinpoint a 'hesitation zone' just outside a store (browsed the listing, walked over, didn't enter), informing exterior merchandising.",
+      "dependencies": ["Commerce features", "Base dwell heatmap"],
+      "difficulty": "Simple"
+    },
+    {
+      "id": "dwell_heatmap_active_passive",
+      "row": "Dwell Heatmap",
+      "column": "Active/Passive Engagement",
+      "what_it_is": "Shows separate dwell heatmaps for actively engaged versus passive passengers — where commercial engagement concentrates versus where passive sitting concentrates.",
+      "decision_enabled": "The contrast is the pitch: 'this is where your passengers sit doing nothing; this is where our passengers engage with your commercial zone.' Can reveal mis-placed challenge checkpoints.",
+      "dependencies": ["Active/passive engagement classification logic", "Base dwell heatmap"],
+      "difficulty": "Simple"
+    },
+
+    {
+      "id": "commerce_flight",
+      "row": "Commerce Interactions",
+      "column": "Flight (FIDS)",
+      "what_it_is": "Shows which flight types engage with commerce features (browsing menus, viewing listings, tapping ordering links) and what categories they browse.",
+      "decision_enabled": "Identifies which segments are receptive to digital commerce and what they want; informs concessionaire content strategy and reveals latent demand by route.",
+      "dependencies": ["Commerce features", "Flight number tagging pipeline (passenger enters flight number in app)", "FIDS integration"],
+      "difficulty": "Moderate"
+    },
+    {
+      "id": "commerce_gate",
+      "row": "Commerce Interactions",
+      "column": "Gate",
+      "what_it_is": "Shows whether passengers at different gates engage with commerce features differently — nearby-gate passengers may browse more.",
+      "decision_enabled": "Reveals opportunities like mobile ordering / gate delivery for remote-gate passengers who browse heavily at the gate but won't walk back to the commercial zone.",
+      "dependencies": ["Commerce features", "Flight number tagging pipeline (passenger enters flight number in app)", "FIDS integration"],
+      "difficulty": "Simple"
+    },
+    {
+      "id": "commerce_pos",
+      "row": "Commerce Interactions",
+      "column": "POS",
+      "what_it_is": "Tests whether passengers who browsed a store's listing subsequently purchased from that store — the digital-to-transaction conversion rate.",
+      "decision_enabled": "Directly measures the commerce referral conversion rate that underpins AirPal's referral-commission revenue model; essential for pricing the commerce layer.",
+      "dependencies": ["Commerce features", "POS data integration (requires concessionaire cooperation)"],
+      "difficulty": "Complex — requires store-level correlation of commerce interactions with POS transactions, with category and timing matching."
+    },
+    {
+      "id": "commerce_security",
+      "row": "Commerce Interactions",
+      "column": "Security",
+      "what_it_is": "Tests whether passengers who experienced long security waits engage less with commerce features — whether stress suppresses digital commercial browsing.",
+      "decision_enabled": "Adds a dimension to the security-tax argument; informs intervention timing (pushing commerce immediately post-security is counterproductive; waiting ~15-20 min works).",
+      "dependencies": ["Commerce features", "Security throughput data feed"],
+      "difficulty": "Moderate"
+    },
+
+    {
+      "id": "pathway_flight",
+      "row": "Pathway Flow",
+      "column": "Flight (FIDS)",
+      "what_it_is": "Shows the dominant walking routes passengers take through the terminal, segmented by flight type.",
+      "decision_enabled": "Explains why routes are popular with certain passenger types and predicts how patterns shift when schedules change; informs retail placement along flight-type-specific routes.",
+      "dependencies": ["Flight number tagging pipeline (passenger enters flight number in app)", "FIDS integration", "Base pathway flow tracking (high beacon density)"],
+      "difficulty": "Complex — pathway flow needs high beacon density and route-reconstruction algorithms."
+    },
+    {
+      "id": "pathway_gate",
+      "row": "Pathway Flow",
+      "column": "Gate",
+      "what_it_is": "Maps the actual walking routes to each gate, showing at each decision point what percentage take the commercial route versus the shortcut.",
+      "decision_enabled": "Identifies exactly where passengers bypass commercial zones and quantifies the split ratio; informs signage placement, walkthrough design, and bypass-corridor decisions.",
+      "dependencies": ["Flight number tagging pipeline (passenger enters flight number in app)", "FIDS integration", "Base pathway flow tracking (high beacon density)"],
+      "difficulty": "Complex — route reconstruction with split-ratio calculation at decision points; needs dense beacon coverage at junctions."
+    },
+    {
+      "id": "pathway_pos",
+      "row": "Pathway Flow",
+      "column": "POS",
+      "what_it_is": "Overlays spending data onto passenger routes, showing revenue generated along each dominant pathway.",
+      "decision_enabled": "Limited — spending happens at stores, not along routes. Conflates correlation (more stores passed = more spend) with causation.",
+      "dependencies": ["POS data integration (requires concessionaire cooperation)", "Base pathway flow tracking (high beacon density)"],
+      "difficulty": "Complex",
+      "note": "Better insights from Store Entry/Capture Rate analysis."
+    },
+    {
+      "id": "pathway_security",
+      "row": "Pathway Flow",
+      "column": "Security",
+      "what_it_is": "Shows how security wait times change passenger routes — whether long-wait passengers take shortcuts that bypass commercial areas.",
+      "decision_enabled": "Identifies whether security stress causes active avoidance of the commercial zone; may point to the time-to-gate display rather than signage as the real lever.",
+      "dependencies": ["Security throughput data feed", "Base pathway flow tracking (high beacon density)"],
+      "difficulty": "Complex"
+    },
+    {
+      "id": "pathway_search",
+      "row": "Pathway Flow",
+      "column": "App Search Queries",
+      "what_it_is": "Shows the routes passengers take after searching for a category — the journey from search to destination, and where they get lost or abandon.",
+      "decision_enabled": "Identifies wayfinding failures for specific categories and whether passengers follow AirPal's suggested route versus physical signage.",
+      "dependencies": ["In-app search functionality", "Base pathway flow tracking (high beacon density)"],
+      "difficulty": "Complex"
+    },
+    {
+      "id": "pathway_challenge",
+      "row": "Pathway Flow",
+      "column": "Challenge Completions",
+      "what_it_is": "Shows the routes passengers took completing a challenge versus the routes they would have taken without it — directly measuring gamification-driven rerouting.",
+      "decision_enabled": "Shows which corridors gained/lost traffic from challenges and quantifies the split-ratio change at decision points; informs challenge design.",
+      "dependencies": ["Challenge system", "Base pathway flow tracking (high beacon density)"],
+      "difficulty": "Complex"
+    },
+    {
+      "id": "pathway_navigation",
+      "row": "Pathway Flow",
+      "column": "Navigation Requests",
+      "what_it_is": "Compares the route passengers actually took when following navigation versus the route the app suggested — route compliance and deviation points.",
+      "decision_enabled": "High product value: where passengers deviate, the physical environment overrides digital guidance; informs routing weights and congestion-aware routing.",
+      "dependencies": ["Navigation feature", "Base pathway flow tracking (high beacon density)"],
+      "difficulty": "Complex"
+    },
+    {
+      "id": "pathway_commerce",
+      "row": "Pathway Flow",
+      "column": "Commerce Interaction",
+      "what_it_is": "Shows the routes passengers took after interacting with commerce features — direct navigation to the browsed outlet or continued exploration.",
+      "decision_enabled": "Reveals whether commerce interactions create purposeful direct navigation or comparison-shopping detours; informs whether to show a 'navigate now' prompt after a browse.",
+      "dependencies": ["Commerce features", "Base pathway flow tracking (high beacon density)"],
+      "difficulty": "Complex"
+    },
+    {
+      "id": "pathway_active_passive",
+      "row": "Pathway Flow",
+      "column": "Active/Passive Engagement",
+      "what_it_is": "Compares routes taken by actively engaged versus passive passengers — whether engagement changes the physical path through the terminal.",
+      "decision_enabled": "Supports positioning AirPal as a traffic-management tool, not just entertainment (engaged passengers take commercially richer routes). Best combined with dwell data.",
+      "dependencies": ["Active/passive engagement classification logic", "Base pathway flow tracking (high beacon density)"],
+      "difficulty": "Complex"
+    },
+
+    {
+      "id": "active_passive_flight",
+      "row": "Active/Passive Engagement",
+      "column": "Flight (FIDS)",
+      "what_it_is": "Shows the active engagement rate segmented by flight type — which segments are most and least receptive to AirPal's engagement features.",
+      "decision_enabled": "Informs product strategy — e.g. a utility-focused 'business mode' for low-engagement business segments rather than forcing gamification.",
+      "dependencies": ["Active/passive engagement classification logic", "Flight number tagging pipeline (passenger enters flight number in app)", "FIDS integration"],
+      "difficulty": "Moderate"
+    },
+    {
+      "id": "active_passive_gate",
+      "row": "Active/Passive Engagement",
+      "column": "Gate",
+      "what_it_is": "Shows the active engagement rate by gate assignment — whether remote-gate passengers disengage earlier because they prioritise reaching the gate.",
+      "decision_enabled": "Tests whether gate distance overrides the app's reassurance; targets the time-to-gate feature at remote-gate passengers with moderate time remaining (the 'edge' cases).",
+      "dependencies": ["Active/passive engagement classification logic", "Flight number tagging pipeline (passenger enters flight number in app)", "FIDS integration"],
+      "difficulty": "Moderate"
+    },
+    {
+      "id": "active_passive_pos",
+      "row": "Active/Passive Engagement",
+      "column": "POS",
+      "what_it_is": "Tests whether actively engaged passengers spend more per visit than passive passengers — validating that engagement state predicts spending.",
+      "decision_enabled": "If active passengers spend more, every passive-to-active conversion has a measurable revenue value — AirPal's core ROI number. Strongest for retail/duty-free, weaker for basic F&B.",
+      "dependencies": ["Active/passive engagement classification logic", "POS data integration (requires concessionaire cooperation)"],
+      "difficulty": "Complex — statistical control needed for confounders (active passengers may be inherently higher spenders)."
+    },
+    {
+      "id": "active_passive_security",
+      "row": "Active/Passive Engagement",
+      "column": "Security",
+      "what_it_is": "Tests whether passengers who experienced long security waits show lower active engagement — whether stress pushes passengers into passive mode.",
+      "decision_enabled": "Directly validates AirPal's core thesis (stress suppresses engagement); measures whether the reassurance feature closes the gap — the most precise measure of AirPal's therapeutic effect.",
+      "dependencies": ["Active/passive engagement classification logic", "Security throughput data feed"],
+      "difficulty": "Moderate"
+    },
+
+    {
+      "id": "peak_flight",
+      "row": "Peak/Off-Peak",
+      "column": "Flight (FIDS)",
+      "what_it_is": "Connects each zone's temporal traffic and dwell patterns to the flight schedule that produced them — explaining why a zone peaks at a given hour.",
+      "decision_enabled": "Predicts future peak/off-peak patterns from the published schedule; enables proactive staffing, promotional calendars, and concessionaire briefings before schedule changes take effect.",
+      "dependencies": ["Flight number tagging pipeline (passenger enters flight number in app)", "FIDS integration", "Base peak/off-peak temporal analysis"],
+      "difficulty": "Moderate"
+    },
+    {
+      "id": "peak_gate",
+      "row": "Peak/Off-Peak",
+      "column": "Gate",
+      "what_it_is": "Shows how gate utilisation patterns affect commercial zone traffic at different times.",
+      "decision_enabled": "Limited independent value — the flight schedule drives the gate which drives the pattern.",
+      "dependencies": ["FIDS integration", "Base peak/off-peak temporal analysis"],
+      "difficulty": "Simple",
+      "note": "Redundant with Flight x Peak/Off-Peak, which connects temporal patterns to flights directly."
+    },
+    {
+      "id": "peak_pos",
+      "row": "Peak/Off-Peak",
+      "column": "POS",
+      "what_it_is": "Correlates zone-level revenue with time-of-day traffic — revenue per hour per zone and which time windows are most commercially productive.",
+      "decision_enabled": "Calculates the revenue cost of off-peak periods, finds windows where traffic is high but spending is low, and schedules promotions into the highest-value windows.",
+      "dependencies": ["POS data integration (requires concessionaire cooperation)", "Base peak/off-peak temporal analysis"],
+      "difficulty": "Moderate"
+    },
+    {
+      "id": "peak_security",
+      "row": "Peak/Off-Peak",
+      "column": "Security",
+      "what_it_is": "Correlates security processing patterns with commercial zone activity over time — how throughput fluctuations create downstream waves of suppression or activation.",
+      "decision_enabled": "Identifies time windows where security bottlenecks regularly suppress commercial activity, so promotions can be scheduled outside them.",
+      "dependencies": ["Security throughput data feed", "Base peak/off-peak temporal analysis"],
+      "difficulty": "Simple",
+      "note": "Core insight available from Security x Zone Dwell Time across time windows; commercial team's influence over security staffing is limited."
+    },
+    {
+      "id": "peak_search",
+      "row": "Peak/Off-Peak",
+      "column": "App Search Queries",
+      "what_it_is": "Shows when passengers search for specific categories throughout the day — the temporal pattern of demand for food, shopping, lounges, etc.",
+      "decision_enabled": "Demand-side timing data no sensor can provide (when passengers want something, not just when they're near it); aligns promotions and staffing to demand curves and reveals monetisable dead windows.",
+      "dependencies": ["In-app search functionality", "Base peak/off-peak temporal analysis"],
+      "difficulty": "Simple"
+    },
+    {
+      "id": "peak_challenge",
+      "row": "Peak/Off-Peak",
+      "column": "Challenge Completions",
+      "what_it_is": "Shows when challenge completion rates peak and trough throughout the day.",
+      "decision_enabled": "Deploy challenges and push notifications during high-engagement windows; offer sponsored buyers premium time slots (a daypart pricing model). Can also reveal day-of-week mood effects.",
+      "dependencies": ["Challenge system", "Base peak/off-peak temporal analysis"],
+      "difficulty": "Simple"
+    },
+    {
+      "id": "peak_navigation",
+      "row": "Peak/Off-Peak",
+      "column": "Navigation Requests",
+      "what_it_is": "Shows when navigation usage peaks throughout the day — when passengers most need wayfinding.",
+      "decision_enabled": "Informs when the app is most critical; can detect disruption-driven spikes (short-notice gate changes) and proactively push re-navigation via FIDS.",
+      "dependencies": ["Navigation feature", "Base peak/off-peak temporal analysis"],
+      "difficulty": "Simple"
+    },
+    {
+      "id": "peak_commerce",
+      "row": "Peak/Off-Peak",
+      "column": "Commerce Interaction",
+      "what_it_is": "Shows when commerce feature usage peaks throughout the day — when passengers are most receptive to digital commerce.",
+      "decision_enabled": "Times push notifications and featured promotions to demand peaks; can reveal that extending concession hours slightly would sustain existing digital demand.",
+      "dependencies": ["Commerce features", "Base peak/off-peak temporal analysis"],
+      "difficulty": "Simple"
+    },
+    {
+      "id": "peak_active_passive",
+      "row": "Peak/Off-Peak",
+      "column": "Active/Passive Engagement",
+      "what_it_is": "Shows the active engagement rate by time of day — when passengers are most and least receptive to app-driven engagement.",
+      "decision_enabled": "Optimises content delivery to high-engagement windows; can surface repeating micro-patterns (e.g. a daily pre-boarding dip) that a 'while you wait' micro-challenge could capture.",
+      "dependencies": ["Active/passive engagement classification logic", "Base peak/off-peak temporal analysis"],
+      "difficulty": "Simple"
+    },
+
+    {
+      "id": "store_flight",
+      "row": "Store Entry/Capture Rate",
+      "column": "Flight (FIDS)",
+      "what_it_is": "Segments store-level capture rates by flight type — what percentage of passengers on each flight type who passed a store actually entered it.",
+      "decision_enabled": "Lets concessionaires and the commercial team evaluate tenant performance fairly against the relevant audience (e.g. a duty-free store's 'low' capture is strong against long-haul passers-by).",
+      "dependencies": ["Flight number tagging pipeline (passenger enters flight number in app)", "FIDS integration", "Store-level passby/capture tracking (beacon density near storefronts)"],
+      "difficulty": "Complex — requires beacon density to distinguish passby from entry at individual stores, plus flight-type overlay."
+    },
+    {
+      "id": "store_gate",
+      "row": "Store Entry/Capture Rate",
+      "column": "Gate",
+      "what_it_is": "Segments store capture rates by which gates the passers-by were assigned to — whether nearby-gate passengers convert differently than distant-gate transit passengers.",
+      "decision_enabled": "Limited actionability (the team can't change gate assignments to help one store), but can reveal that placement at natural pause points neutralises the gate-distance penalty.",
+      "dependencies": ["Flight number tagging pipeline (passenger enters flight number in app)", "FIDS integration", "Store-level passby/capture tracking (beacon density near storefronts)"],
+      "difficulty": "Complex"
+    },
+    {
+      "id": "store_pos",
+      "row": "Store Entry/Capture Rate",
+      "column": "POS",
+      "what_it_is": "Completes the full conversion funnel: passby -> store entry -> transaction -> revenue, showing entry, purchase, and basket size at the store level.",
+      "decision_enabled": "The most granular tenant-performance metric possible; each funnel stage can be optimised independently (low capture = storefront problem; low in-store conversion = product/pricing/staffing).",
+      "dependencies": ["POS data integration (requires concessionaire cooperation)", "Store-level passby/capture tracking (beacon density near storefronts)"],
+      "difficulty": "Complex — the most data-intensive cell; needs store-level beacon density, entry detection, and store-level POS matching."
+    },
+    {
+      "id": "store_security",
+      "row": "Store Entry/Capture Rate",
+      "column": "Security",
+      "what_it_is": "Shows how security wait times affect individual store capture rates — whether long-wait passengers skip stores even when they walk past them.",
+      "decision_enabled": "Can reveal which concession types (e.g. comfort/coffee) actually benefit from security stress while discretionary retail suffers, informing what to place nearest the security exit.",
+      "dependencies": ["Security throughput data feed", "Store-level passby/capture tracking (beacon density near storefronts)"],
+      "difficulty": "Complex",
+      "note": "Core insight available from simpler Security x Zone Dwell Time; needs high volumes for store-level significance."
+    },
+    {
+      "id": "store_search",
+      "row": "Store Entry/Capture Rate",
+      "column": "App Search Queries",
+      "what_it_is": "Compares capture rates between passengers who searched for a relevant category before passing a store versus those who didn't — the conversion impact of expressed intent.",
+      "decision_enabled": "The most direct measure of how intent translates to store-level behaviour; lets AirPal value each generated search query and shows how passengers categorise stores versus how retailers do.",
+      "dependencies": ["In-app search functionality", "Store-level passby/capture tracking (beacon density near storefronts)"],
+      "difficulty": "Complex"
+    },
+    {
+      "id": "store_challenge",
+      "row": "Store Entry/Capture Rate",
+      "column": "Challenge Completions",
+      "what_it_is": "Compares store capture rates between passengers who completed a challenge ending near the store versus organic passers-by — whether gamification drives actual store entry, not just footfall.",
+      "decision_enabled": "The most commercially meaningful metric for sponsored-challenge pricing (sponsors pay for store entries, not passbys); flags where luxury needs a different challenge design.",
+      "dependencies": ["Challenge system", "Store-level passby/capture tracking (beacon density near storefronts)"],
+      "difficulty": "Complex"
+    },
+    {
+      "id": "store_navigation",
+      "row": "Store Entry/Capture Rate",
+      "column": "Navigation Requests",
+      "what_it_is": "Shows whether passengers navigated past a store (en route to a destination) entered it at a different rate than those who passed without navigation.",
+      "decision_enabled": "Tests whether the routing algorithm is a commercial asset or creates tunnel vision that suppresses browsing — informs whether to route for shortest path or commercial exposure.",
+      "dependencies": ["Navigation feature", "Store-level passby/capture tracking (beacon density near storefronts)"],
+      "difficulty": "Complex"
+    },
+    {
+      "id": "store_commerce",
+      "row": "Store Entry/Capture Rate",
+      "column": "Commerce Interaction",
+      "what_it_is": "Compares store entry rates between passengers who interacted with that store's commerce listing versus those who didn't — the digital-to-physical store entry conversion rate.",
+      "decision_enabled": "The core justification for AirPal's commerce referral revenue model; shows the listing can be the single most effective driver of store entry — and that value depends on listing content quality.",
+      "dependencies": ["Commerce features", "Store-level passby/capture tracking (beacon density near storefronts)"],
+      "difficulty": "Complex"
+    },
+    {
+      "id": "store_active_passive",
+      "row": "Store Entry/Capture Rate",
+      "column": "Active/Passive Engagement",
+      "what_it_is": "Compares store capture rates between actively engaged and passive passers-by — whether app engagement state predicts store entry.",
+      "decision_enabled": "Validates the active/passive split as a predictor of real commercial behaviour; proves engaged footfall (not raw footfall) is the true measure of opportunity, though necessity purchases (pharmacy) are engagement-independent.",
+      "dependencies": ["Active/passive engagement classification logic", "Store-level passby/capture tracking (beacon density near storefronts)"],
+      "difficulty": "Complex"
+    }
+  ]
+}
