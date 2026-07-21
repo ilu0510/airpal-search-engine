@@ -1,0 +1,308 @@
+{
+  "_comment": "ANALYST METADATA — INTERNAL ONLY. Never import this from app/; it must never reach a prospect (CLAUDE.md principle 6). Keyed by capability id in data/matrix.json.",
+  "cells": {
+    "footfall_flight": {
+      "difficulty": "Moderate"
+    },
+    "footfall_gate": {
+      "difficulty": "Moderate"
+    },
+    "footfall_pos": {
+      "difficulty": "Moderate technically, but high difficulty in data access — POS integration needs concessionaire cooperation and contractual negotiation."
+    },
+    "footfall_security": {
+      "difficulty": "Moderate"
+    },
+    "footfall_search": {
+      "difficulty": "Moderate"
+    },
+    "footfall_challenge": {
+      "difficulty": "Moderate"
+    },
+    "footfall_navigation": {
+      "difficulty": "Moderate"
+    },
+    "footfall_commerce": {
+      "difficulty": "Moderate"
+    },
+    "footfall_active_passive": {
+      "difficulty": "Moderate"
+    },
+    "dwell_flight": {
+      "difficulty": "Moderate"
+    },
+    "dwell_gate": {
+      "difficulty": "Moderate"
+    },
+    "dwell_pos": {
+      "difficulty": "Moderate technically once both feeds exist; POS access is the bottleneck."
+    },
+    "dwell_security": {
+      "difficulty": "Moderate"
+    },
+    "dwell_search": {
+      "difficulty": "Moderate"
+    },
+    "dwell_challenge": {
+      "difficulty": "Moderate"
+    },
+    "dwell_navigation": {
+      "difficulty": "Moderate"
+    },
+    "dwell_commerce": {
+      "difficulty": "Moderate"
+    },
+    "dwell_active_passive": {
+      "difficulty": "Moderate"
+    },
+    "search_flight": {
+      "difficulty": "Moderate"
+    },
+    "search_gate": {
+      "difficulty": "Simple",
+      "note": "Niche; largely covered by Zone Footfall x Gate."
+    },
+    "search_pos": {
+      "difficulty": "Complex — requires correlating search events with POS transactions at the zone-and-time-window level and category matching."
+    },
+    "search_security": {
+      "difficulty": "Moderate"
+    },
+    "challenge_flight": {
+      "difficulty": "Moderate"
+    },
+    "challenge_gate": {
+      "difficulty": "Simple"
+    },
+    "challenge_pos": {
+      "difficulty": "Complex — statistical methodology needed to isolate the challenge effect from organic spending."
+    },
+    "challenge_security": {
+      "difficulty": "Moderate"
+    },
+    "traffic_heatmap_flight": {
+      "difficulty": "Moderate"
+    },
+    "traffic_heatmap_gate": {
+      "difficulty": "Moderate",
+      "note": "Largely redundant with Pathway Flow x Gate, which is more quantifiable. Heatmap is better for presentations."
+    },
+    "traffic_heatmap_pos": {
+      "difficulty": "Moderate",
+      "note": "Redundant with POS x Zone Dwell Time, which answers the same questions more accurately."
+    },
+    "traffic_heatmap_security": {
+      "difficulty": "Moderate",
+      "note": "Largely redundant with Security x Zone Footfall and Security x Pathway Flow."
+    },
+    "traffic_heatmap_search": {
+      "difficulty": "Moderate",
+      "note": "Better analysed via App Search Queries x Pathway Flow (structured route data)."
+    },
+    "traffic_heatmap_challenge": {
+      "difficulty": "Simple",
+      "note": "Analytically redundant with Challenge x Zone Footfall and Challenge x Pathway Flow."
+    },
+    "traffic_heatmap_navigation": {
+      "difficulty": "Simple"
+    },
+    "traffic_heatmap_commerce": {
+      "difficulty": "Simple",
+      "note": "Better expressed as the Commerce x Zone Footfall conversion rate."
+    },
+    "traffic_heatmap_active_passive": {
+      "difficulty": "Simple",
+      "note": "Analytically redundant with the active/passive zone footfall split."
+    },
+    "navigation_flight": {
+      "difficulty": "Simple"
+    },
+    "navigation_gate": {
+      "difficulty": "Simple"
+    },
+    "navigation_pos": {
+      "difficulty": "Moderate"
+    },
+    "navigation_security": {
+      "difficulty": "Simple"
+    },
+    "dwell_heatmap_flight": {
+      "difficulty": "Moderate"
+    },
+    "dwell_heatmap_gate": {
+      "difficulty": "Moderate"
+    },
+    "dwell_heatmap_pos": {
+      "difficulty": "Moderate",
+      "note": "Serves a presentation function; analytically similar to POS x Zone Dwell Time."
+    },
+    "dwell_heatmap_security": {
+      "difficulty": "Moderate",
+      "note": "Analytical value largely captured by Security x Zone Dwell Time."
+    },
+    "dwell_heatmap_search": {
+      "difficulty": "Moderate",
+      "note": "Underlying data better analysed via Search x Zone Dwell Time."
+    },
+    "dwell_heatmap_challenge": {
+      "difficulty": "Simple",
+      "note": "Analytically redundant with Challenge x Zone Dwell Time."
+    },
+    "dwell_heatmap_navigation": {
+      "difficulty": "Simple"
+    },
+    "dwell_heatmap_commerce": {
+      "difficulty": "Simple"
+    },
+    "dwell_heatmap_active_passive": {
+      "difficulty": "Simple"
+    },
+    "commerce_flight": {
+      "difficulty": "Moderate"
+    },
+    "commerce_gate": {
+      "difficulty": "Simple"
+    },
+    "commerce_pos": {
+      "difficulty": "Complex — requires store-level correlation of commerce interactions with POS transactions, with category and timing matching."
+    },
+    "commerce_security": {
+      "difficulty": "Moderate"
+    },
+    "pathway_flight": {
+      "difficulty": "Complex — pathway flow needs high beacon density and route-reconstruction algorithms."
+    },
+    "pathway_gate": {
+      "difficulty": "Complex — route reconstruction with split-ratio calculation at decision points; needs dense beacon coverage at junctions."
+    },
+    "pathway_pos": {
+      "difficulty": "Complex",
+      "note": "Better insights from Store Entry/Capture Rate analysis."
+    },
+    "pathway_security": {
+      "difficulty": "Complex"
+    },
+    "pathway_search": {
+      "difficulty": "Complex"
+    },
+    "pathway_challenge": {
+      "difficulty": "Complex"
+    },
+    "pathway_navigation": {
+      "difficulty": "Complex"
+    },
+    "pathway_commerce": {
+      "difficulty": "Complex"
+    },
+    "pathway_active_passive": {
+      "difficulty": "Complex"
+    },
+    "active_passive_flight": {
+      "difficulty": "Moderate"
+    },
+    "active_passive_gate": {
+      "difficulty": "Moderate"
+    },
+    "active_passive_pos": {
+      "difficulty": "Complex — statistical control needed for confounders (active passengers may be inherently higher spenders)."
+    },
+    "active_passive_security": {
+      "difficulty": "Moderate"
+    },
+    "peak_flight": {
+      "difficulty": "Moderate"
+    },
+    "peak_gate": {
+      "difficulty": "Simple",
+      "note": "Redundant with Flight x Peak/Off-Peak, which connects temporal patterns to flights directly."
+    },
+    "peak_pos": {
+      "difficulty": "Moderate"
+    },
+    "peak_security": {
+      "difficulty": "Simple",
+      "note": "Core insight available from Security x Zone Dwell Time across time windows; commercial team's influence over security staffing is limited."
+    },
+    "peak_search": {
+      "difficulty": "Simple"
+    },
+    "peak_challenge": {
+      "difficulty": "Simple"
+    },
+    "peak_navigation": {
+      "difficulty": "Simple"
+    },
+    "peak_commerce": {
+      "difficulty": "Simple"
+    },
+    "peak_active_passive": {
+      "difficulty": "Simple"
+    },
+    "store_flight": {
+      "difficulty": "Complex — requires beacon density to distinguish passby from entry at individual stores, plus flight-type overlay."
+    },
+    "store_gate": {
+      "difficulty": "Complex"
+    },
+    "store_pos": {
+      "difficulty": "Complex — the most data-intensive cell; needs store-level beacon density, entry detection, and store-level POS matching."
+    },
+    "store_security": {
+      "difficulty": "Complex",
+      "note": "Core insight available from simpler Security x Zone Dwell Time; needs high volumes for store-level significance."
+    },
+    "store_search": {
+      "difficulty": "Complex"
+    },
+    "store_challenge": {
+      "difficulty": "Complex"
+    },
+    "store_navigation": {
+      "difficulty": "Complex"
+    },
+    "store_commerce": {
+      "difficulty": "Complex"
+    },
+    "store_active_passive": {
+      "difficulty": "Complex"
+    }
+  },
+  "open_questions": {
+    "_comment": "Facts AirPal still has to supply. Until these are answered the explainer articles simply omit the claim rather than asserting an unverified one.",
+    "general": [
+      "Typical number of beacons per terminal, and rough installed cost.",
+      "Positional accuracy in metres at standard density; whether store-entry detection is achievable.",
+      "Expected share of passengers using the app at a live airport.",
+      "Minimum cohort size below which a figure is suppressed.",
+      "Data retention period.",
+      "Source for the '86% of airside dwell happens at the gate or in seating' claim."
+    ],
+    "by_explainer": [
+      {
+        "explainer_id": "how-we-locate-passengers",
+        "explainer_title": "How we locate passengers",
+        "question": "typical number of beacons per terminal and rough installed cost"
+      },
+      {
+        "explainer_id": "what-we-measure",
+        "explainer_title": "What we measure — and what we don't",
+        "question": "expected share of passengers using the app at a live airport"
+      },
+      {
+        "explainer_id": "what-we-measure",
+        "explainer_title": "What we measure — and what we don't",
+        "question": "minimum cohort size below which a figure is suppressed"
+      },
+      {
+        "explainer_id": "privacy-and-data-protection",
+        "explainer_title": "Privacy and data protection",
+        "question": "data retention period"
+      },
+      {
+        "explainer_id": "accuracy-and-limitations",
+        "explainer_title": "How accurate it is — and where it isn't",
+        "question": "positional accuracy in metres at standard density, and whether store-entry detection is achievable at that density"
+      }
+    ]
+  }
+}

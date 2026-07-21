@@ -1,13 +1,27 @@
-# AirPal Data Explorer
+# AirPal Data Analytics
 
 A Claude-style AI search engine over a **fixed** knowledge base of airport-data
-capabilities. Ask a question in plain language; the app matches it against the
-AirPal capability matrix ([`data/matrix.json`](data/matrix.json)) and tells you
-whether AirPal can answer it, what the output would look like, what data would
-be needed, and why it matters commercially.
+capabilities. Ask a question in plain language and the app answers from
+[`data/matrix.json`](data/matrix.json) in one of four ways:
 
-The knowledge base is the single source of truth. The model answers **only**
-from it and never invents capabilities.
+| You ask | You get |
+|---|---|
+| "What can you tell me about tenant performance?" | the closest **capability** — what it measures, what you'd see, the data needed, what it takes to switch on, and a few related capabilities |
+| "How do you actually track where passengers walk?" | an **explainer** — an authored article on how the platform works |
+| "Where would I start to raise retail revenue?" | a **playbook** — several capabilities in sequence, because one wouldn't answer it |
+| "We only have till data — what could you tell us?" | an **inventory** — how much of the catalogue your own data reaches, and the single biggest addition |
+
+You can also browse the whole catalogue yourself, grouped by commercial outcome,
+via "Explore all capabilities".
+
+The knowledge base is the single source of truth. **The model only ever chooses;
+the server supplies the facts.** It returns a kind, an id and one paragraph of
+framing — every other field is resolved from the data afterwards, so nothing can
+be invented and the same capability reads identically every time.
+
+Every capability also carries a derived **readiness** tier — what the airport has
+to do before it runs: nothing at all (10 of the 83), host a beacon install (49),
+supply a data feed (10), or both (14).
 
 ## Stack
 
@@ -58,17 +72,45 @@ curl -s http://localhost:3000/api/search \
   -d "{\"query\":\"$(printf 'a%.0s' {1..501})\"}"
 ```
 
-The route responds with JSON of this exact shape:
+For multi-turn conversations, POST `{"messages":[{"role":"user"|"assistant","content":"…"}]}`
+instead of `{"query":"…"}` (the single-turn form above still works).
+
+The route responds with JSON of this shape (a capability answer shown; the
+`explainer`, `playbook` and `inventory` keys carry the other kinds, and only one
+is ever non-null):
 
 ```json
 {
+  "kind": "capability",
   "can_answer": true,
+  "matched_id": "dwell_pos",
   "matched_capability": "Zone Dwell Time × POS",
-  "output_form": "Statistics — revenue per minute of dwell for each commercial zone.",
-  "data_needed": ["Point-of-sale data from concessionaires", "Base zone dwell-time tracking"],
-  "why_it_matters": "Lets the Head of Commercial price leases on conversion efficiency rather than gross sales…"
+  "output_form": "A ranked table of commercial zones showing revenue per minute of dwell, with median dwell and revenue alongside.",
+  "data_needed": [
+    "Till data from your shops and food outlets. This needs each concessionaire's agreement…",
+    "Knowing how long each app user stays in a zone."
+  ],
+  "why_it_matters": "Lets you price leases on conversion efficiency rather than gross sales…",
+  "readiness": {
+    "tier": "beacons+feed",
+    "label": "Needs beacons and a data feed",
+    "ask": "Site access, plus data from you or your tenants",
+    "dayOne": false
+  },
+  "related": [
+    { "id": "footfall_pos", "name": "Zone Footfall × POS" },
+    { "id": "dwell_heatmap_pos", "name": "Dwell Heatmap × POS" },
+    { "id": "store_pos", "name": "Store Entry/Capture Rate × POS" }
+  ],
+  "explainer": null,
+  "playbook": null,
+  "inventory": null
 }
 ```
+
+`output_form`, `data_needed`, `readiness` and `related` are all derived
+server-side from the matched capability, so they are always real and always
+consistent — never invented or reworded by the model.
 
 ## Build for production
 

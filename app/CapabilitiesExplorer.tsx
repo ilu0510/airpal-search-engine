@@ -1,110 +1,82 @@
 "use client";
 
-import { Fragment, useEffect, useMemo, useRef, useState } from "react";
-import matrix from "@/data/matrix.json";
+import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  THEMES,
+  CELLS,
+  EXPLAINERS,
+  CELL_BY_ID,
+  DAY_ONE_CELLS,
+  capabilityName,
+  plainDependencies,
+  readinessFor,
+  type Cell,
+  type Theme,
+  type Explainer,
+  type Readiness,
+} from "@/lib/capabilities";
 
-// ---------------------------------------------------------------------------
-// Types & data (matrix.json is the single source of truth — never duplicated)
-// ---------------------------------------------------------------------------
-interface Cell {
-  id: string;
-  row: string;
-  column: string;
-  what_it_is: string;
-  dependencies: string[];
-  decision_enabled: string;
-  difficulty: string; // present in the data but intentionally never displayed
-  note?: string;
-}
-
-const CELLS = matrix.cells as unknown as Cell[];
-
-// Explicit display orders (matched to matrix.json values by exact string).
-const ROWS = [
-  "Zone Footfall",
-  "Zone Dwell Time",
-  "Traffic Heatmap",
-  "Dwell Heatmap",
-  "Pathway Flow",
-  "Peak/Off-Peak",
-  "Store Entry/Capture Rate",
-  "App Search Queries",
-  "Challenge Completions",
-  "Navigation Requests",
-  "Commerce Interactions",
-  "Active/Passive Engagement",
-] as const;
-
-const COLUMNS = [
-  "Flight (FIDS)",
-  "Gate",
-  "POS",
-  "Security",
-  "App Search Queries",
-  "Challenge Completions",
-  "Navigation Requests",
-  "Commerce Interaction",
-  "Active/Passive Engagement",
-] as const;
-
-// Short column headers for the desktop grid.
-const COLUMN_SHORT: Record<string, string> = {
-  "Flight (FIDS)": "Flight",
-  Gate: "Gate",
-  POS: "POS",
-  Security: "Security",
-  "App Search Queries": "Search",
-  "Challenge Completions": "Challenge",
-  "Navigation Requests": "Nav",
-  "Commerce Interaction": "Commerce",
-  "Active/Passive Engagement": "Active/pass",
-};
-
-// Columns that come from AirPal's own app vs an external airport feed.
-const AIRPAL_COLUMNS = new Set<string>([
-  "App Search Queries",
-  "Challenge Completions",
-  "Navigation Requests",
-  "Commerce Interaction",
-  "Active/Passive Engagement",
-]);
-
-function keyOf(row: string, column: string) {
-  return `${row}__${column}`;
-}
-
-function toSentenceCase(s: string) {
-  const lower = s.toLowerCase();
-  return lower.charAt(0).toUpperCase() + lower.slice(1);
-}
+// Data and every derivation come from @/lib/capabilities, which reads
+// data/matrix.json — the single source of truth. Readiness in particular is
+// derived there rather than here, so the browse UI and the AI answer can never
+// disagree about what a capability requires.
 
 // Focusable-elements selector for the focus trap.
 const FOCUSABLE =
   'a[href], button:not([disabled]), textarea, input, select, [tabindex]:not([tabindex="-1"])';
 
+// Hovering a card floods it with brand blue. The card and every child inside it
+// share one duration and one curve, so the fill, the text and the pills all land
+// together and it reads as a single surface flipping — not as layers arriving at
+// different times. 150ms keeps it instant on a control people pass over dozens
+// of times while browsing.
+const COLOR_TRANSITION = "transition-colors duration-150 ease-hover";
+const INVERT_TRANSITION =
+  "transition-[background-color,border-color,box-shadow,transform] duration-150 ease-hover";
+
 export default function CapabilitiesExplorer({
   onClose,
+  initialCapabilityId,
 }: {
   onClose: () => void;
+  // When set, the explorer opens straight to this capability's detail (inside
+  // its theme) instead of the value-area overview. Used by the AI search to
+  // deep-link its matched / related capabilities.
+  initialCapabilityId?: string;
 }) {
   const dialogRef = useRef<HTMLDivElement>(null);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
   const previouslyFocused = useRef<HTMLElement | null>(null);
 
-  const [selected, setSelected] = useState<Cell | null>(null);
-  const [expandedRow, setExpandedRow] = useState<string | null>(null);
+  const initialCell = initialCapabilityId
+    ? CELLS.find((c) => c.id === initialCapabilityId) ?? null
+    : null;
 
-  // Lookup by exact row+column, and stats computed from the data.
-  const { lookup, capabilityCount, signalCount, sourceCount } = useMemo(() => {
-    const map = new Map<string, Cell>();
-    for (const c of CELLS) map.set(keyOf(c.row, c.column), c);
+  // Drill navigation: overview (themeId null) → theme's cards → detail (selected).
+  const [themeId, setThemeId] = useState<string | null>(
+    initialCell ? initialCell.theme : null
+  );
+  const [selected, setSelected] = useState<Cell | null>(initialCell);
+  // A "how it works" article, read from the overview. Sits alongside the theme
+  // drill rather than inside it — these explain the platform, not a value area.
+  const [explainerId, setExplainerId] = useState<string | null>(null);
+
+  const { byTheme, capabilityCount, sourceCount } = useMemo(() => {
+    const map = new Map<string, Cell[]>();
+    for (const t of THEMES) map.set(t.id, []);
+    for (const c of CELLS) {
+      const list = map.get(c.theme);
+      if (list) list.push(c);
+    }
     return {
-      lookup: map,
+      byTheme: map,
       capabilityCount: CELLS.length,
-      signalCount: new Set(CELLS.map((c) => c.row)).size,
       sourceCount: new Set(CELLS.map((c) => c.column)).size,
     };
   }, []);
+
+  const activeTheme = themeId ? THEMES.find((t) => t.id === themeId) ?? null : null;
+  const activeCells = themeId ? byTheme.get(themeId) ?? [] : [];
 
   // Lock scroll, capture focus, restore both on unmount.
   useEffect(() => {
@@ -140,9 +112,34 @@ export default function CapabilitiesExplorer({
     }
   }
 
+  function openTheme(id: string) {
+    setThemeId(id);
+    setSelected(null);
+    setExplainerId(null);
+  }
+
+  function backToThemes() {
+    setThemeId(null);
+    setSelected(null);
+    setExplainerId(null);
+  }
+
+  /** Jump from an article's "capabilities this underpins" into that capability. */
+  function openCapability(id: string) {
+    const cell = CELL_BY_ID.get(id);
+    if (!cell) return;
+    setExplainerId(null);
+    setThemeId(cell.theme);
+    setSelected(cell);
+  }
+
+  const activeExplainer = explainerId
+    ? EXPLAINERS.find((e) => e.id === explainerId) ?? null
+    : null;
+
   return (
     <div
-      className="fixed inset-0 z-50 flex justify-center sm:p-6"
+      className="fixed inset-0 z-50 flex justify-center p-[10px]"
       onKeyDown={handleKeyDown}
     >
       {/* Backdrop — click to close */}
@@ -158,28 +155,31 @@ export default function CapabilitiesExplorer({
         role="dialog"
         aria-modal="true"
         aria-labelledby="explorer-title"
-        className="relative z-10 flex h-full w-full max-w-5xl flex-col overflow-hidden bg-white ring-1 ring-stone-200 sm:max-h-full sm:rounded-2xl"
+        className="relative z-10 flex h-full w-full flex-col overflow-hidden rounded-2xl bg-white ring-1 ring-stone-200"
       >
         {/* Header */}
         <header className="flex items-start justify-between gap-4 border-b border-stone-200 px-5 py-4 sm:px-7 sm:py-5">
           <div>
             <h2
               id="explorer-title"
-              className="text-lg font-semibold tracking-tight text-stone-900"
+              className="text-lg font-semibold tracking-tight text-brand-ink"
             >
               What AirPal can tell you
             </h2>
             <div className="mt-2 flex flex-wrap gap-x-6 gap-y-1">
               <Stat value={capabilityCount} label="capabilities" />
-              <Stat value={signalCount} label="behaviour signals" />
+              <Stat value={THEMES.length} label="value areas" />
               <Stat value={sourceCount} label="data sources" />
+              {/* The strongest honest number in the pitch: what a prospect gets
+                  without approving hardware, a feed or an integration project. */}
+              <Stat value={DAY_ONE_CELLS.length} label="need nothing from you" />
             </div>
           </div>
           <button
             ref={closeButtonRef}
             onClick={onClose}
             aria-label="Close capabilities explorer"
-            className="-mr-1 flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-stone-500 transition-colors hover:bg-stone-100 hover:text-stone-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-stone-400"
+            className="-mr-1 flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-stone-500 transition-colors hover:bg-stone-100 hover:text-stone-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand"
           >
             <svg
               width="18"
@@ -199,157 +199,149 @@ export default function CapabilitiesExplorer({
 
         {/* Body (scrollable) */}
         <div className="flex-1 overflow-y-auto px-5 py-5 sm:px-7 sm:py-6">
-          {/* ---------- Desktop: matrix grid ---------- */}
-          <div className="hidden sm:block">
-            <div
-              className="grid gap-1.5"
-              style={{
-                gridTemplateColumns:
-                  "minmax(104px, 1.3fr) repeat(9, minmax(0, 1fr))",
-              }}
-            >
-              {/* corner */}
-              <div aria-hidden="true" />
-              {/* column headers */}
-              {COLUMNS.map((col) => (
-                <div
-                  key={col}
-                  className="px-1 pb-1 text-center text-[11px] font-medium leading-tight text-stone-500"
+          {activeExplainer ? (
+            // -------- How it works: an authored article --------
+            <ExplainerView
+              explainer={activeExplainer}
+              onBack={backToThemes}
+              onOpenCapability={openCapability}
+            />
+          ) : !activeTheme ? (
+            // -------- Level 1: value-area overview --------
+            <div className="flex h-full flex-col">
+              <p className="mb-5 text-sm text-stone-500">
+                Choose the outcome you care about.
+              </p>
+              {/* 6 themes, so from lg it is always a 3 × 2 grid that fills the
+                  height left under the header: `flex-1` claims the space and
+                  `minmax(11rem, 1fr)` splits it evenly between the two rows.
+                  The 11rem floor is roughly a tile's natural height — on a short
+                  window the rows stop shrinking there and the body scrolls
+                  instead of clipping the text. Below lg the grid is
+                  content-height and flows normally. */}
+              <div className="grid gap-3 sm:grid-cols-2 lg:flex-1 lg:grid-cols-3 lg:[grid-auto-rows:minmax(11rem,1fr)]">
+                {THEMES.map((t) => (
+                  <ThemeTile
+                    key={t.id}
+                    theme={t}
+                    count={byTheme.get(t.id)?.length ?? 0}
+                    onOpen={() => openTheme(t.id)}
+                  />
+                ))}
+              </div>
+
+              {/* Method rather than value — deliberately quieter and below the
+                  tiles. The commercial story leads; the credibility detail is
+                  there the moment someone reaches for it. */}
+              <div className="mt-6 shrink-0 border-t border-stone-200 pt-5">
+                <h3 className="text-xs font-semibold uppercase tracking-wide text-stone-400">
+                  How it works
+                </h3>
+                <div className="mt-3 flex flex-wrap gap-2">
+                  {EXPLAINERS.map((e) => (
+                    <button
+                      key={e.id}
+                      onClick={() => setExplainerId(e.id)}
+                      className={`inline-flex items-center rounded-full border border-stone-200 bg-white px-3 py-1.5 text-xs font-medium text-stone-600 ${COLOR_TRANSITION} hover:border-brand hover:text-brand focus:outline-none focus-visible:ring-2 focus-visible:ring-brand`}
+                    >
+                      {e.title}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+          ) : (
+            // -------- Level 2/3: a theme's capabilities + detail --------
+            <>
+              <button
+                onClick={backToThemes}
+                className="mb-4 inline-flex items-center gap-1.5 text-sm font-medium text-brand transition-colors hover:text-brand-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-brand rounded"
+              >
+                <svg
+                  width="16"
+                  height="16"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
                 >
-                  {COLUMN_SHORT[col]}
-                </div>
-              ))}
+                  <polyline points="15 18 9 12 15 6" />
+                </svg>
+                All value areas
+              </button>
 
-              {/* rows */}
-              {ROWS.map((row) => (
-                <Fragment key={row}>
-                  <div className="flex items-center justify-end pr-2.5 text-right text-xs leading-tight text-stone-600">
-                    {toSentenceCase(row)}
-                  </div>
-                  {COLUMNS.map((col) => {
-                    const cell = lookup.get(keyOf(row, col));
-                    if (!cell) {
-                      return (
-                        <div
-                          key={col}
-                          aria-hidden="true"
-                          className="h-11 rounded-md border border-dashed border-stone-200"
-                        />
-                      );
-                    }
-                    const isSelected = selected?.id === cell.id;
-                    return (
-                      <button
-                        key={col}
-                        onClick={() => setSelected(cell)}
-                        aria-pressed={isSelected}
-                        aria-label={`${row} × ${col}`}
-                        className={
-                          isSelected
-                            ? "h-11 rounded-md border border-teal-600 bg-teal-600 ring-2 ring-teal-300 ring-offset-1 focus:outline-none"
-                            : "h-11 rounded-md border border-teal-200 bg-teal-50 transition-colors hover:border-teal-400 hover:bg-teal-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-400 focus-visible:ring-offset-1"
-                        }
-                      />
-                    );
-                  })}
-                </Fragment>
-              ))}
-            </div>
+              <div className="mb-5">
+                <h3 className="text-xl font-semibold tracking-tight text-brand-ink">
+                  {activeTheme.name}
+                </h3>
+                <p className="mt-1 max-w-2xl text-sm leading-relaxed text-stone-500">
+                  {activeTheme.question}
+                </p>
+              </div>
 
-            {/* legend */}
-            <div className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-1 text-[11px] text-stone-400">
-              <span className="flex items-center gap-1.5">
-                <span className="inline-block h-3 w-4 rounded border border-teal-200 bg-teal-50" />
-                available capability
-              </span>
-              <span className="flex items-center gap-1.5">
-                <span className="inline-block h-3 w-4 rounded border border-dashed border-stone-200" />
-                not applicable
-              </span>
-            </div>
-
-            {/* desktop detail area */}
-            <div className="mt-6">
-              {selected ? (
-                <DetailPanel cell={selected} />
-              ) : (
-                <EmptyDetailPrompt />
-              )}
-            </div>
-          </div>
-
-          {/* ---------- Mobile: accordion ---------- */}
-          <div className="sm:hidden">
-            {ROWS.map((row) => {
-              const rowCells = COLUMNS.map((c) => lookup.get(keyOf(row, c))).filter(
-                (c): c is Cell => Boolean(c)
-              );
-              const expanded = expandedRow === row;
-              return (
-                <div key={row} className="border-b border-stone-200">
+              {/* Mobile / tablet: selecting a card drills into its detail (replaces
+                  the list) so it's always in view; desktop uses a side panel. */}
+              {selected && (
+                <div className="mb-4 lg:hidden">
                   <button
-                    onClick={() => setExpandedRow(expanded ? null : row)}
-                    aria-expanded={expanded}
-                    className="flex w-full items-center justify-between gap-3 py-3.5 text-left focus:outline-none"
+                    onClick={() => setSelected(null)}
+                    className="mb-3 inline-flex items-center gap-1.5 text-sm font-medium text-stone-500 transition-colors hover:text-brand-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-brand rounded"
                   >
-                    <span className="text-sm font-medium text-stone-800">
-                      {toSentenceCase(row)}
-                    </span>
-                    <span className="flex items-center gap-2 text-xs text-stone-400">
-                      {rowCells.length}
-                      <svg
-                        width="16"
-                        height="16"
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        stroke="currentColor"
-                        strokeWidth="2"
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        aria-hidden="true"
-                        className={`transition-transform ${
-                          expanded ? "rotate-180" : ""
-                        }`}
-                      >
-                        <polyline points="6 9 12 15 18 9" />
-                      </svg>
-                    </span>
+                    <svg
+                      width="16"
+                      height="16"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="2"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      aria-hidden="true"
+                    >
+                      <polyline points="15 18 9 12 15 6" />
+                    </svg>
+                    Back to capabilities
                   </button>
-
-                  {expanded && (
-                    <div className="pb-4">
-                      <ul className="flex flex-col gap-1.5">
-                        {rowCells.map((cell) => {
-                          const isSelected = selected?.id === cell.id;
-                          return (
-                            <li key={cell.id}>
-                              <button
-                                onClick={() => setSelected(cell)}
-                                aria-pressed={isSelected}
-                                className={`w-full rounded-lg border px-3 py-2.5 text-left text-sm transition-colors ${
-                                  isSelected
-                                    ? "border-teal-500 bg-teal-50 text-teal-900"
-                                    : "border-stone-200 bg-white text-stone-700 hover:border-stone-300"
-                                }`}
-                              >
-                                {cell.column}
-                              </button>
-                            </li>
-                          );
-                        })}
-                      </ul>
-
-                      {selected && selected.row === row && (
-                        <div className="mt-3">
-                          <DetailPanel cell={selected} />
-                        </div>
-                      )}
-                    </div>
-                  )}
+                  <DetailPanel cell={selected} />
                 </div>
-              );
-            })}
-          </div>
+              )}
+
+              {/* The detail panel takes 2/5 at lg; on very wide screens it drops
+                  to 1/4 so the extra room goes to the cards, not to a needlessly
+                  wide text column. */}
+              <div className="lg:grid lg:grid-cols-5 lg:gap-6 2xl:grid-cols-4">
+                {/* Card list — hidden on mobile once a card is selected (drill) */}
+                <div
+                  className={`${
+                    selected ? "hidden lg:grid" : "grid"
+                  } gap-3 sm:grid-cols-2 lg:col-span-3 lg:grid-cols-1 xl:grid-cols-2 2xl:grid-cols-3`}
+                >
+                  {activeCells.map((cell) => (
+                    <CapabilityCard
+                      key={cell.id}
+                      cell={cell}
+                      selected={selected?.id === cell.id}
+                      onSelect={() => setSelected(cell)}
+                    />
+                  ))}
+                </div>
+
+                {/* Desktop: sticky detail panel beside the cards */}
+                <div className="hidden lg:col-span-2 lg:block 2xl:col-span-1">
+                  <div className="sticky top-0">
+                    {selected ? (
+                      <DetailPanel cell={selected} />
+                    ) : (
+                      <EmptyDetailPrompt />
+                    )}
+                  </div>
+                </div>
+              </div>
+            </>
+          )}
         </div>
       </div>
     </div>
@@ -362,15 +354,184 @@ export default function CapabilitiesExplorer({
 function Stat({ value, label }: { value: number; label: string }) {
   return (
     <div className="flex items-baseline gap-1.5">
-      <span className="text-base font-semibold text-stone-900">{value}</span>
+      <span className="text-base font-semibold text-brand-ink">{value}</span>
       <span className="text-xs text-stone-500">{label}</span>
     </div>
   );
 }
 
+function ThemeTile({
+  theme,
+  count,
+  onOpen,
+}: {
+  theme: Theme;
+  count: number;
+  onOpen: () => void;
+}) {
+  return (
+    <button
+      onClick={onOpen}
+      className={`group flex h-full flex-col rounded-2xl border border-stone-200 bg-white p-5 text-left ${INVERT_TRANSITION} hover:border-brand hover:bg-brand hover:shadow-sm active:scale-[0.99] motion-safe:hover:-translate-y-0.5 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand`}
+    >
+      <div className="flex items-start justify-between gap-3">
+        <h3
+          className={`text-base font-semibold text-brand-ink ${COLOR_TRANSITION} group-hover:text-white`}
+        >
+          {theme.name}
+        </h3>
+        <span
+          className={`shrink-0 rounded-full bg-brand/10 px-2.5 py-0.5 text-xs font-medium text-brand ${COLOR_TRANSITION} group-hover:bg-white/15 group-hover:text-white`}
+        >
+          {count}
+        </span>
+      </div>
+      <p
+        className={`mt-2 flex-1 text-sm leading-relaxed text-stone-500 ${COLOR_TRANSITION} group-hover:text-white/70`}
+      >
+        {theme.question}
+      </p>
+      {/* Pill-shaped at rest too (tinted, not filled) so hover only cross-fades
+          the colours — the geometry never changes, so nothing shifts. */}
+      <span
+        className={`mt-4 inline-flex items-center gap-1 self-start rounded-full bg-brand/10 px-3 py-1.5 text-sm font-medium text-brand ${COLOR_TRANSITION} group-hover:bg-white group-hover:text-brand-ink`}
+      >
+        Explore
+        <svg
+          width="16"
+          height="16"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          aria-hidden="true"
+          className="transition-transform duration-150 ease-hover motion-safe:group-hover:translate-x-0.5"
+        >
+          <line x1="5" y1="12" x2="19" y2="12" />
+          <polyline points="12 5 19 12 12 19" />
+        </svg>
+      </span>
+    </button>
+  );
+}
+
+function CapabilityCard({
+  cell,
+  selected,
+  onSelect,
+}: {
+  cell: Cell;
+  selected: boolean;
+  onSelect: () => void;
+}) {
+  const readiness = readinessFor(cell);
+
+  // Clicking a card holds the hover look: the selected card stays flooded with
+  // brand blue so the answer to "which one am I reading?" is the same visual
+  // the click produced. Selected and hovered are deliberately identical — while
+  // the cursor sits on another card two read as blue, and only the selected one
+  // is still blue once it moves away.
+  return (
+    <button
+      onClick={onSelect}
+      aria-pressed={selected}
+      className={`group flex flex-col rounded-xl border p-4 text-left ${INVERT_TRANSITION} active:scale-[0.99] focus:outline-none focus-visible:ring-2 focus-visible:ring-brand ${
+        selected
+          ? "border-brand bg-brand"
+          : "border-stone-200 bg-white hover:border-brand hover:bg-brand"
+      }`}
+    >
+      <span
+        className={`text-[11px] font-medium uppercase tracking-wide ${COLOR_TRANSITION} ${
+          selected ? "text-white/70" : "text-stone-400 group-hover:text-white/70"
+        }`}
+      >
+        {cell.row} × {cell.column}
+      </span>
+      <span
+        className={`mt-1.5 line-clamp-2 text-sm font-medium leading-snug ${COLOR_TRANSITION} ${
+          selected ? "text-white" : "text-brand-ink group-hover:text-white"
+        }`}
+      >
+        {cell.what_it_is}
+      </span>
+      <span className="mt-3">
+        <ReadinessPill
+          readiness={readiness}
+          surface={selected ? "brand" : "hover"}
+        />
+      </span>
+    </button>
+  );
+}
+
+/**
+ * What the airport has to do before this capability can run.
+ *
+ * This replaces the old AirPal-native-vs-airport-feed pill, which keyed off the
+ * data source column and was quietly misleading: Zone Footfall × App Search
+ * Queries is an AirPal-native source but still needs a beacon install before it
+ * measures anything. Readiness is derived from the capability's actual
+ * dependencies, so it answers the question a buyer is really asking.
+ *
+ * Three of the four tiers are opaque light chips with dark text, so they stay
+ * legible on a white panel and on a brand-blue card alike. Only `beacons` needs
+ * a variant: its fill is translucent brand blue, which vanishes into a
+ * brand-blue card, so there it becomes an opaque near-white blue that keeps the
+ * hue and the contrast.
+ */
+function ReadinessPill({
+  readiness,
+  surface = "white",
+}: {
+  readiness: Readiness;
+  // Which background the pill sits on: a white panel, a card that floods brand
+  // blue on hover, or a card that is already brand blue because it is selected.
+  surface?: "white" | "hover" | "brand";
+}) {
+  // Every class is spelled out in full. Tailwind scans source text, so a class
+  // name assembled at runtime (`group-hover:${x}`) would never be generated.
+  const tone: Record<
+    Readiness["tier"],
+    Record<"white" | "hover" | "brand", string>
+  > = {
+    app: {
+      white: "bg-green-100 text-green-800",
+      hover: "bg-green-100 text-green-800",
+      brand: "bg-green-100 text-green-800",
+    },
+    beacons: {
+      white: "bg-brand/10 text-brand",
+      hover: "bg-brand/10 text-brand group-hover:bg-indigo-50",
+      brand: "bg-indigo-50 text-brand",
+    },
+    feed: {
+      white: "bg-amber-100 text-amber-800",
+      hover: "bg-amber-100 text-amber-800",
+      brand: "bg-amber-100 text-amber-800",
+    },
+    "beacons+feed": {
+      white: "bg-stone-100 text-stone-600",
+      hover: "bg-stone-100 text-stone-600",
+      brand: "bg-stone-100 text-stone-600",
+    },
+  };
+
+  return (
+    <span
+      title={readiness.ask}
+      className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-medium ${COLOR_TRANSITION} ${tone[readiness.tier][surface]}`}
+    >
+      {readiness.label}
+    </span>
+  );
+}
+
 function EmptyDetailPrompt() {
   return (
-    <div className="rounded-xl border border-dashed border-stone-200 bg-stone-50/60 px-5 py-8 text-center text-sm text-stone-400">
+    <div className="rounded-xl border border-dashed border-stone-200 bg-stone-50/60 px-5 py-10 text-center text-sm text-stone-400">
       Select a capability to see what it measures, the data you&rsquo;d need to
       collect, and why it matters.
     </div>
@@ -378,39 +539,46 @@ function EmptyDetailPrompt() {
 }
 
 function DetailPanel({ cell }: { cell: Cell }) {
-  const native = AIRPAL_COLUMNS.has(cell.column);
+  const readiness = readinessFor(cell);
   return (
     <div className="rounded-xl border border-stone-200 bg-stone-50/60 p-5 sm:p-6">
       <div className="mb-4 flex flex-wrap items-center gap-3">
-        <h3 className="text-base font-semibold text-stone-900">
-          {cell.row} × {cell.column}
+        <h3 className="text-base font-semibold text-brand-ink">
+          {capabilityName(cell)}
         </h3>
-        <span
-          className={
-            native
-              ? "inline-flex items-center rounded-full bg-teal-100 px-2.5 py-0.5 text-xs font-medium text-teal-800"
-              : "inline-flex items-center rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-medium text-amber-800"
-          }
-        >
-          {native ? "AirPal-native data" : "Needs an airport feed"}
-        </span>
+        <ReadinessPill readiness={readiness} />
       </div>
 
       <DetailSection title="What it measures">
-        <p className="text-sm leading-relaxed text-stone-700">{cell.what_it_is}</p>
+        <p className="text-sm leading-relaxed text-stone-700">
+          {cell.what_it_is}
+        </p>
       </DetailSection>
 
+      <DetailSection title="What you’d see">
+        <p className="text-sm leading-relaxed text-stone-700">
+          {cell.output_form}
+        </p>
+      </DetailSection>
+
+      {/* Plain-language, and identical to what the AI answer shows — both read
+          the same rewrite from meta.dependency_plain_language. */}
       <DetailSection title="Data you’d need to collect">
-        <div className="flex flex-wrap gap-1.5">
-          {cell.dependencies.map((dep, i) => (
-            <span
+        <ul className="flex flex-col gap-2">
+          {plainDependencies(cell).map((dep, i) => (
+            <li
               key={i}
-              className="inline-flex rounded-md border border-stone-200 bg-white px-2 py-1 text-xs text-stone-600"
+              className="flex gap-2.5 text-sm leading-relaxed text-stone-700"
             >
+              <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-brand/50" />
               {dep}
-            </span>
+            </li>
           ))}
-        </div>
+        </ul>
+      </DetailSection>
+
+      <DetailSection title="What it takes to switch on">
+        <p className="text-sm leading-relaxed text-stone-700">{readiness.ask}</p>
       </DetailSection>
 
       <DetailSection title="Why it matters">
@@ -419,11 +587,124 @@ function DetailPanel({ cell }: { cell: Cell }) {
         </p>
       </DetailSection>
 
-      {cell.note && (
-        <p className="mt-4 border-t border-stone-200 pt-3 text-xs italic text-stone-400">
-          Note: {cell.note}
+      {/* Worked examples are the most persuasive copy in the catalogue, and also
+          the longest — roughly 800 characters for the pair. Left open they would
+          dominate a narrow side panel, so they sit behind a disclosure: the panel
+          stays scannable and the proof is one click away. */}
+      <DetailSection title="Illustrative examples">
+        <details className="group/ex">
+          <summary className="inline-flex cursor-pointer list-none items-center gap-1.5 rounded text-sm font-medium text-brand transition-colors hover:text-brand-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand">
+            <svg
+              width="14"
+              height="14"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+              className="transition-transform group-open/ex:rotate-90"
+            >
+              <polyline points="9 18 15 12 9 6" />
+            </svg>
+            See two worked examples
+          </summary>
+          {/* The examples carry invented figures to make the scenario concrete.
+              CLAUDE.md §5 forbids fabricated data reaching a prospect unmarked,
+              so the caveat sits above them and inside the disclosure — it is
+              read at the same moment as the numbers, not before them. */}
+          <p className="mt-3 text-xs italic text-stone-400">
+            Illustrative scenarios. The figures are made up to show the shape of
+            the insight — they are not measurements from your airport.
+          </p>
+          <ol className="mt-3 flex list-none flex-col gap-3">
+            {cell.examples.map((ex, i) => (
+              <li
+                key={i}
+                className="border-l-2 border-brand/25 pl-3 text-sm leading-relaxed text-stone-700"
+              >
+                {ex}
+              </li>
+            ))}
+          </ol>
+        </details>
+      </DetailSection>
+    </div>
+  );
+}
+
+/** A "how it works" article, with links back into the capability catalogue. */
+function ExplainerView({
+  explainer,
+  onBack,
+  onOpenCapability,
+}: {
+  explainer: Explainer;
+  onBack: () => void;
+  onOpenCapability: (id: string) => void;
+}) {
+  const related = explainer.related_capabilities
+    .map((id) => CELL_BY_ID.get(id))
+    .filter((c): c is Cell => Boolean(c));
+
+  return (
+    <div>
+      <button
+        onClick={onBack}
+        className="mb-4 inline-flex items-center gap-1.5 rounded text-sm font-medium text-brand transition-colors hover:text-brand-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+      >
+        <svg
+          width="16"
+          height="16"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          aria-hidden="true"
+        >
+          <polyline points="15 18 9 12 15 6" />
+        </svg>
+        All value areas
+      </button>
+
+      <div className="max-w-2xl">
+        <h3 className="text-xl font-semibold tracking-tight text-brand-ink">
+          {explainer.title}
+        </h3>
+        <p className="mt-1 text-sm leading-relaxed text-stone-500">
+          {explainer.summary}
         </p>
-      )}
+
+        <div className="mt-5 flex flex-col gap-3">
+          {explainer.body.split("\n\n").map((para, i) => (
+            <p key={i} className="text-sm leading-relaxed text-stone-700">
+              {para}
+            </p>
+          ))}
+        </div>
+
+        {related.length > 0 && (
+          <div className="mt-6 border-t border-stone-200 pt-5">
+            <h4 className="text-xs font-semibold uppercase tracking-wide text-stone-400">
+              Capabilities this underpins
+            </h4>
+            <div className="mt-3 flex flex-wrap gap-2">
+              {related.map((c) => (
+                <button
+                  key={c.id}
+                  onClick={() => onOpenCapability(c.id)}
+                  className={`inline-flex items-center rounded-full border border-stone-200 bg-white px-3 py-1.5 text-xs font-medium text-stone-600 ${COLOR_TRANSITION} hover:border-brand hover:text-brand focus:outline-none focus-visible:ring-2 focus-visible:ring-brand`}
+                >
+                  {capabilityName(c)}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+      </div>
     </div>
   );
 }

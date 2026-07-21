@@ -1,220 +1,894 @@
 "use client";
 
-import { useState, useRef, FormEvent } from "react";
+import { useEffect, useRef, useState, FormEvent, KeyboardEvent } from "react";
 import CapabilitiesExplorer from "./CapabilitiesExplorer";
+import AirPalLogo from "./AirPalLogo";
 
+// Type-only import: erased at build time, so this pulls no data into the bundle.
+import type { Readiness, Inventory } from "@/lib/capabilities";
+
+interface RelatedCapability {
+  id: string;
+  name: string;
+}
+
+type AnswerKind = "capability" | "explainer" | "playbook" | "inventory" | "none";
+
+interface ExplainerPayload {
+  id: string;
+  title: string;
+  summary: string;
+  body: string;
+}
+
+interface PlaybookStepPayload {
+  id: string;
+  name: string;
+  why: string;
+  readiness: Readiness;
+}
+
+interface PlaybookPayload {
+  id: string;
+  title: string;
+  question: string;
+  steps: PlaybookStepPayload[];
+}
+
+/** Mirrors the route's response shape — keep the two in sync. */
 interface SearchResult {
+  kind: AnswerKind;
   can_answer: boolean;
+  matched_id: string | null;
   matched_capability: string | null;
   output_form: string;
   data_needed: string[];
+  /** Illustrative worked scenarios — invented figures, must be labelled as such. */
+  examples: string[];
   why_it_matters: string;
+  related: RelatedCapability[];
+  readiness: Readiness | null;
+  explainer: ExplainerPayload | null;
+  playbook: PlaybookPayload | null;
+  inventory: Inventory | null;
 }
 
-const MAX_QUERY_LENGTH = 500;
+type Turn =
+  | { role: "user"; text: string }
+  | { role: "assistant"; result: SearchResult };
+
+const MAX_WORDS = 500;
+const MAX_CHARS = 8000; // safety backstop for the textarea and server
+
+// Capability-enquiry voice, NOT operational queries: this tool sells what AirPal
+// could measure and holds no real airport data, so a pill must never imply it
+// will return numbers about the viewer's own estate.
+// Now one per ANSWER KIND rather than one per value area — capability, explainer,
+// inventory, playbook — because the value areas are already on show in the
+// explorer, whereas the other three kinds are invisible until someone happens to
+// ask for them. Keep them specific: broad category questions ("passenger
+// movement") don't match a single capability and the model correctly declines.
+const STARTER_PROMPTS = [
+  "What can you tell me about tenant performance?",
+  "How do you actually track where passengers walk?",
+  "We only have till data — what could you tell us?",
+  "Where would I start to raise retail revenue?",
+];
+
+function countWords(s: string): number {
+  const t = s.trim();
+  return t ? t.split(/\s+/).length : 0;
+}
+
+// Compact recap sent back to the model as the assistant's prior turn, so
+// follow-up questions have context without replaying the full JSON.
+function recap(r: SearchResult): string {
+  if (!r.can_answer) {
+    return `No AirPal capability matched. ${r.why_it_matters}`.trim();
+  }
+  switch (r.kind) {
+    case "explainer":
+      return `Explained "${r.explainer?.title}". ${r.explainer?.summary ?? ""}`.trim();
+    case "playbook":
+      return `Suggested the "${r.playbook?.title}" sequence: ${r.playbook?.steps
+        .map((s) => s.name)
+        .join("; ")}.`;
+    case "inventory":
+      return `Assessed their data position: ${r.inventory?.unlocked} of ${r.inventory?.total} capabilities reachable.`;
+    default:
+      return `Surfaced capability: ${r.matched_capability}. ${r.output_form}`.trim();
+  }
+}
 
 export default function Home() {
-  const [query, setQuery] = useState("");
-  const [result, setResult] = useState<SearchResult | null>(null);
+  const [turns, setTurns] = useState<Turn[]>([]);
+  const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [hasSearched, setHasSearched] = useState(false);
+
   const [explorerOpen, setExplorerOpen] = useState(false);
-  const triggerRef = useRef<HTMLButtonElement>(null);
+  const [explorerCapabilityId, setExplorerCapabilityId] = useState<
+    string | null
+  >(null);
 
-  async function handleSubmit(e: FormEvent) {
-    e.preventDefault();
-    const trimmed = query.trim();
-    if (!trimmed || loading) return;
+  const bottomRef = useRef<HTMLDivElement>(null);
+  const started = turns.length > 0;
 
+  // Keep the latest turn in view as the conversation grows.
+  useEffect(() => {
+    if (started) bottomRef.current?.scrollIntoView({ behavior: "smooth" });
+  }, [turns, loading, started]);
+
+  // Measure the sticky composer bar so the thread reserves exactly enough space
+  // beneath it — the composer grows upward as the user types (up to 5 lines).
+  const barRef = useRef<HTMLDivElement>(null);
+  const [barHeight, setBarHeight] = useState(96);
+  useEffect(() => {
+    const el = barRef.current;
+    if (!el) return;
+    const update = () => setBarHeight(el.offsetHeight);
+    update();
+    const ro = new ResizeObserver(update);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [started]);
+
+  function openExplorer(capabilityId?: string) {
+    setExplorerCapabilityId(capabilityId ?? null);
+    setExplorerOpen(true);
+  }
+
+  const wordCount = countWords(input);
+  const overLimit = wordCount > MAX_WORDS;
+
+  async function send(text: string) {
+    const trimmed = text.trim();
+    if (!trimmed || loading || countWords(trimmed) > MAX_WORDS) return;
+
+    // Build the model conversation from prior turns + this question.
+    const apiMessages = [
+      ...turns.map((t) =>
+        t.role === "user"
+          ? { role: "user" as const, content: t.text }
+          : { role: "assistant" as const, content: recap(t.result) }
+      ),
+      { role: "user" as const, content: trimmed },
+    ];
+
+    setTurns((prev) => [...prev, { role: "user", text: trimmed }]);
+    setInput("");
     setLoading(true);
     setError(null);
-    setResult(null);
-    setHasSearched(true);
 
     try {
       const res = await fetch("/api/search", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ query: trimmed }),
+        body: JSON.stringify({ messages: apiMessages }),
       });
-
       const data = await res.json();
-
       if (!res.ok) {
         throw new Error(
           typeof data?.error === "string"
             ? data.error
-            : "The search request failed. Please try again."
+            : "The request failed. Please try again."
         );
       }
-
-      setResult(data as SearchResult);
+      setTurns((prev) => [...prev, { role: "assistant", result: data }]);
     } catch (err) {
       setError(
-        err instanceof Error
-          ? err.message
-          : "Something went wrong. Please try again."
+        err instanceof Error ? err.message : "Something went wrong. Please try again."
       );
     } finally {
       setLoading(false);
     }
   }
 
+  function handleSubmit(e: FormEvent) {
+    e.preventDefault();
+    send(input);
+  }
+
+  function startNew() {
+    setTurns([]);
+    setInput("");
+    setError(null);
+  }
+
   return (
-    <main className="mx-auto flex min-h-screen w-full max-w-2xl flex-col items-center px-5">
-      {/* Trigger: opens the capabilities explorer overlay (search state stays intact) */}
+    <main className="relative mx-auto flex min-h-screen w-full max-w-2xl flex-col px-5">
+      {/* Trigger: opens the capabilities explorer overview */}
       <button
-        ref={triggerRef}
-        onClick={() => setExplorerOpen(true)}
-        className="fixed right-4 top-4 z-40 rounded-full border border-stone-200 bg-white/80 px-4 py-2 text-sm font-medium text-stone-700 shadow-sm backdrop-blur transition-colors hover:border-stone-300 hover:text-stone-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-stone-400"
+        onClick={() => openExplorer()}
+        aria-label="Explore all capabilities"
+        className="fixed right-4 top-4 z-40 inline-flex items-center gap-1.5 rounded-full border border-stone-200 bg-white/80 px-3 py-2 text-sm font-medium text-stone-700 shadow-sm backdrop-blur transition-colors hover:border-brand hover:text-brand focus:outline-none focus-visible:ring-2 focus-visible:ring-brand sm:px-4"
       >
-        Show all AirPal capabilities
+        <svg
+          width="15"
+          height="15"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          aria-hidden="true"
+        >
+          <rect x="3" y="3" width="7" height="7" rx="1" />
+          <rect x="14" y="3" width="7" height="7" rx="1" />
+          <rect x="3" y="14" width="7" height="7" rx="1" />
+          <rect x="14" y="14" width="7" height="7" rx="1" />
+        </svg>
+        {/* Label hides on phones so the two fixed buttons can't collide */}
+        <span className="hidden sm:inline">Explore all capabilities</span>
       </button>
 
-      {/* Header / search — centered before first search, pinned to top after */}
-      <section
-        className={`flex w-full flex-col items-center transition-all ${
-          hasSearched ? "pt-14 pb-6" : "min-h-screen justify-center"
-        }`}
-      >
-        <h1 className="mb-2 text-center text-3xl font-semibold tracking-tight text-stone-900">
-          AirPal Data Explorer
-        </h1>
-        <p className="mb-8 text-center text-sm text-stone-500">
-          Ask what our airport-data platform can answer.
-        </p>
+      {/* New search: clears the conversation and returns to the hero */}
+      {started && (
+        <button
+          onClick={startNew}
+          aria-label="New search"
+          className="fixed left-4 top-4 z-40 inline-flex items-center gap-1.5 rounded-full border border-stone-200 bg-white/80 px-3 py-2 text-sm font-medium text-stone-700 shadow-sm backdrop-blur transition-colors hover:border-brand hover:text-brand focus:outline-none focus-visible:ring-2 focus-visible:ring-brand sm:px-4"
+        >
+          <svg
+            width="15"
+            height="15"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden="true"
+          >
+            <line x1="12" y1="5" x2="12" y2="19" />
+            <line x1="5" y1="12" x2="19" y2="12" />
+          </svg>
+          {/* Label hides on phones so the two fixed buttons can't collide */}
+          <span className="hidden sm:inline">New search</span>
+        </button>
+      )}
 
-        <form onSubmit={handleSubmit} className="w-full">
-          <div className="relative">
-            <input
-              type="text"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              maxLength={MAX_QUERY_LENGTH}
-              placeholder="What are you looking for?"
-              aria-label="Search AirPal capabilities"
-              autoFocus
-              className="w-full rounded-full border border-stone-200 bg-white py-4 pl-6 pr-14 text-base text-stone-900 shadow-sm outline-none transition placeholder:text-stone-400 focus:border-stone-400 focus:ring-4 focus:ring-stone-100"
-            />
-            <button
-              type="submit"
-              disabled={loading || query.trim().length === 0}
-              aria-label="Submit search"
-              className="absolute right-2 top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full bg-stone-900 text-white transition hover:bg-stone-700 disabled:cursor-not-allowed disabled:opacity-30"
-            >
-              {loading ? (
-                <span className="h-4 w-4 animate-spin rounded-full border-2 border-white/40 border-t-white" />
-              ) : (
-                <svg
-                  width="18"
-                  height="18"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  aria-hidden="true"
-                >
-                  <line x1="5" y1="12" x2="19" y2="12" />
-                  <polyline points="12 5 19 12 12 19" />
-                </svg>
-              )}
-            </button>
+      {!started ? (
+        // -------- Empty state: centered hero + composer --------
+        <section className="flex min-h-screen flex-col items-center justify-center">
+          <h1 className="mb-2 text-center">
+            {/* Hero size knob — one clamp() controls logo + text together */}
+            <BrandLockup className="text-[clamp(1.2rem,0.8rem+2vw,3rem)]" />
+          </h1>
+          <p className="mb-8 text-center text-sm text-stone-500">
+            Ask what our airport-data platform can answer.
+          </p>
+          <Composer
+            value={input}
+            onChange={setInput}
+            onSubmit={handleSubmit}
+            loading={loading}
+            overLimit={overLimit}
+            autoFocus
+          />
+          <ComposerFooter wordCount={wordCount} overLimit={overLimit} />
+
+          {/* Suggested starter prompts */}
+          <div className="mt-6 flex flex-wrap justify-center gap-2">
+            {STARTER_PROMPTS.map((p) => (
+              <button
+                key={p}
+                onClick={() => send(p)}
+                disabled={loading}
+                className="rounded-full border border-stone-200 bg-white px-3.5 py-1.5 text-sm text-stone-600 shadow-sm transition-colors hover:border-brand hover:text-brand focus:outline-none focus-visible:ring-2 focus-visible:ring-brand disabled:opacity-50"
+              >
+                {p}
+              </button>
+            ))}
           </div>
-        </form>
-      </section>
+        </section>
+      ) : (
+        // -------- Conversation --------
+        <>
+          <div className="pt-16" style={{ paddingBottom: barHeight + 24 }}>
+            <h1 className="mb-6 text-center">
+              {/* Conversation-header size knob (smaller than the hero) */}
+              <BrandLockup className="text-[clamp(0.95rem,0.8rem+0.6vw,2rem)]" />
+            </h1>
 
-      {/* Results */}
-      <section className="w-full pb-24" aria-live="polite">
-        {loading && (
-          <div className="flex flex-col gap-3 py-8 text-center text-sm text-stone-500">
-            <span className="mx-auto h-5 w-5 animate-spin rounded-full border-2 border-stone-200 border-t-stone-500" />
-            Searching AirPal&rsquo;s capabilities&hellip;
-          </div>
-        )}
-
-        {!loading && error && (
-          <div className="rounded-2xl border border-red-100 bg-red-50 p-5 text-sm text-red-700">
-            {error}
-          </div>
-        )}
-
-        {!loading && result && (
-          <div className="flex flex-col gap-5">
-            {/* 1. Can we answer this? */}
-            <ResultCard label="Can we answer this?">
-              <div className="flex flex-wrap items-center gap-3">
-                <span
-                  className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-sm font-medium ${
-                    result.can_answer
-                      ? "bg-green-100 text-green-800"
-                      : "bg-stone-200 text-stone-600"
-                  }`}
-                >
-                  <span
-                    className={`h-2 w-2 rounded-full ${
-                      result.can_answer ? "bg-green-600" : "bg-stone-500"
-                    }`}
+            <div className="flex flex-col gap-6" aria-live="polite">
+              {turns.map((t, i) =>
+                t.role === "user" ? (
+                  <UserBubble key={i} text={t.text} />
+                ) : (
+                  <AssistantAnswer
+                    key={i}
+                    result={t.result}
+                    onOpen={openExplorer}
                   />
-                  {result.can_answer ? "Yes" : "No"}
-                </span>
-                {result.matched_capability && (
-                  <span className="text-sm font-medium text-stone-700">
-                    {result.matched_capability}
-                  </span>
-                )}
-              </div>
-            </ResultCard>
+                )
+              )}
 
-            {/* 2. What the output looks like */}
-            {result.output_form && (
-              <ResultCard label="What the output looks like">
-                <p className="text-sm leading-relaxed text-stone-700">
-                  {result.output_form}
-                </p>
-              </ResultCard>
-            )}
+              {loading && (
+                <div className="flex items-center gap-3 text-sm text-stone-500">
+                  <span className="h-4 w-4 animate-spin rounded-full border-2 border-stone-200 border-t-brand" />
+                  Searching AirPal&rsquo;s capabilities&hellip;
+                </div>
+              )}
 
-            {/* 3. Data we'd need to collect */}
-            {result.data_needed.length > 0 && (
-              <ResultCard label="Data we’d need to collect">
-                <ul className="flex flex-col gap-2">
-                  {result.data_needed.map((item, i) => (
-                    <li
-                      key={i}
-                      className="flex gap-2.5 text-sm leading-relaxed text-stone-700"
-                    >
-                      <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-stone-400" />
-                      {item}
-                    </li>
-                  ))}
-                </ul>
-              </ResultCard>
-            )}
-
-            {/* 4. Why this matters for the airport */}
-            {result.why_it_matters && (
-              <ResultCard label="Why this matters for the airport">
-                <p className="text-sm leading-relaxed text-stone-700">
-                  {result.why_it_matters}
-                </p>
-              </ResultCard>
-            )}
+              {error && (
+                <div className="rounded-2xl border border-red-100 bg-red-50 p-4 text-sm text-red-700">
+                  {error}
+                </div>
+              )}
+            </div>
+            <div ref={bottomRef} />
           </div>
-        )}
-      </section>
 
-      {/* Capabilities explorer overlay — search page stays mounted behind it */}
+          {/* Sticky composer */}
+          <div
+            ref={barRef}
+            className="fixed inset-x-0 bottom-0 z-30 bg-gradient-to-t from-stone-50 via-stone-50 to-transparent pt-6"
+          >
+            <div className="mx-auto w-full max-w-2xl px-5 pb-5">
+              <Composer
+                value={input}
+                onChange={setInput}
+                onSubmit={handleSubmit}
+                loading={loading}
+                overLimit={overLimit}
+                autoFocus
+              />
+              <ComposerFooter wordCount={wordCount} overLimit={overLimit} />
+            </div>
+          </div>
+        </>
+      )}
+
       {explorerOpen && (
-        <CapabilitiesExplorer onClose={() => setExplorerOpen(false)} />
+        <CapabilitiesExplorer
+          onClose={() => setExplorerOpen(false)}
+          initialCapabilityId={explorerCapabilityId ?? undefined}
+        />
       )}
     </main>
   );
 }
 
-function ResultCard({
+// ---------------------------------------------------------------------------
+// Components
+// ---------------------------------------------------------------------------
+const MAX_LINES = 5;
+
+function Composer({
+  value,
+  onChange,
+  onSubmit,
+  loading,
+  overLimit,
+  autoFocus,
+}: {
+  value: string;
+  onChange: (v: string) => void;
+  onSubmit: (e: FormEvent) => void;
+  loading: boolean;
+  overLimit?: boolean;
+  autoFocus?: boolean;
+}) {
+  const formRef = useRef<HTMLFormElement>(null);
+  const taRef = useRef<HTMLTextAreaElement>(null);
+
+  // Grow the textarea to fit its content, up to MAX_LINES, then scroll.
+  useEffect(() => {
+    const ta = taRef.current;
+    if (!ta) return;
+    const resize = () => {
+      ta.style.height = "auto";
+      const cs = window.getComputedStyle(ta);
+      const lineHeight = parseFloat(cs.lineHeight) || 24;
+      const padding =
+        parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom);
+      const border =
+        parseFloat(cs.borderTopWidth) + parseFloat(cs.borderBottomWidth);
+      const maxHeight = lineHeight * MAX_LINES + padding + border;
+      const needed = ta.scrollHeight + border;
+      ta.style.height = `${Math.min(needed, maxHeight)}px`;
+      ta.style.overflowY = needed > maxHeight ? "auto" : "hidden";
+    };
+    resize();
+    window.addEventListener("resize", resize);
+    return () => window.removeEventListener("resize", resize);
+  }, [value]);
+
+  function handleKeyDown(e: KeyboardEvent<HTMLTextAreaElement>) {
+    // Enter sends; Shift+Enter inserts a new line.
+    if (e.key === "Enter" && !e.shiftKey) {
+      e.preventDefault();
+      formRef.current?.requestSubmit();
+    }
+  }
+
+  return (
+    <form ref={formRef} onSubmit={onSubmit} className="w-full">
+      {/* Claude-style composer: softly-rounded bordered box, text on top,
+          send button as a rounded square in the bottom-right. */}
+      <div className="relative rounded-2xl border border-stone-200 bg-white shadow-sm transition focus-within:border-brand focus-within:ring-4 focus-within:ring-brand/10">
+        <textarea
+          ref={taRef}
+          rows={1}
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+          onKeyDown={handleKeyDown}
+          maxLength={MAX_CHARS}
+          placeholder="What are you looking for?"
+          aria-label="Ask AirPal Data Analytics"
+          autoFocus={autoFocus}
+          className="block w-full resize-none overflow-hidden rounded-2xl bg-transparent px-4 pb-12 pt-3.5 text-base leading-6 text-brand-ink outline-none placeholder:text-stone-400"
+        />
+        <button
+          type="submit"
+          disabled={loading || value.trim().length === 0 || overLimit}
+          aria-label="Send"
+          className="absolute bottom-2.5 right-2.5 flex h-8 w-8 items-center justify-center rounded-lg bg-brand text-white transition hover:bg-brand/90 disabled:cursor-not-allowed disabled:opacity-30"
+        >
+          {loading ? (
+            <span className="h-4 w-4 animate-spin rounded-full border-2 border-white/40 border-t-white" />
+          ) : (
+            <svg
+              width="18"
+              height="18"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <line x1="12" y1="19" x2="12" y2="5" />
+              <polyline points="5 12 12 5 19 12" />
+            </svg>
+          )}
+        </button>
+      </div>
+    </form>
+  );
+}
+
+/**
+ * Brand lockup: [AirPal wordmark] Data Analytics, always on one line.
+ *
+ * SIZING — the wrapper's font-size (passed in via `className`) is the master and
+ * everything below is expressed in `em`, so the whole lockup scales with the
+ * clamp() at every viewport width.
+ *
+ * FLUSH ALIGNMENT — `em` is the font-SIZE, not the letter height: Nunito's
+ * capitals are ~0.70em tall, the rest being ascender/descender space. So the
+ * wordmark is set to `0.7em` to match the cap height of "Data Analytics", and
+ * `items-baseline` sits it on the same baseline (the SVG's glyphs rest on the
+ * bottom edge of its viewBox, so its bottom edge IS its baseline). Result: the
+ * mark and the text read as one flush line.
+ *
+ * Nudge `h-[0.7em]` up/down to fine-tune the optical match.
+ */
+function BrandLockup({ className = "" }: { className?: string }) {
+  return (
+    <span
+      className={`inline-flex items-baseline gap-[0.4em] whitespace-nowrap font-bold tracking-tight text-brand-ink ${className}`}
+    >
+      <AirPalLogo className="h-[0.7em] w-auto shrink-0 text-brand" />
+      <span>Data Analytics</span>
+    </span>
+  );
+}
+
+function ComposerFooter({
+  wordCount,
+  overLimit,
+}: {
+  wordCount: number;
+  overLimit: boolean;
+}) {
+  return (
+    <div className="mt-2 px-1">
+      <div className="flex items-center justify-end gap-3 text-xs text-stone-400">
+        {wordCount > 0 && (
+          <span className={overLimit ? "font-medium text-red-500" : ""}>
+            {wordCount} / {MAX_WORDS} words
+          </span>
+        )}
+      </div>
+      <p className="mt-1.5 text-center text-[11px] text-stone-400">
+        AirPal answers only from its verified capability catalogue — it never
+        invents features.
+      </p>
+    </div>
+  );
+}
+
+function UserBubble({ text }: { text: string }) {
+  return (
+    <div className="flex justify-end">
+      <div className="max-w-[85%] rounded-2xl rounded-br-md bg-brand px-4 py-2.5 text-sm leading-relaxed text-white">
+        {text}
+      </div>
+    </div>
+  );
+}
+
+const CARD = "rounded-2xl border border-stone-200 bg-white p-5 shadow-sm";
+
+/** Dispatches on the kind of answer the route resolved. */
+function AssistantAnswer({
+  result,
+  onOpen,
+}: {
+  result: SearchResult;
+  onOpen: (id?: string) => void;
+}) {
+  if (!result.can_answer) return <NoMatchAnswer result={result} onOpen={onOpen} />;
+  if (result.explainer) return <ExplainerAnswer result={result} onOpen={onOpen} />;
+  if (result.playbook) return <PlaybookAnswer result={result} onOpen={onOpen} />;
+  if (result.inventory) return <InventoryAnswer result={result} onOpen={onOpen} />;
+  return <CapabilityAnswer result={result} onOpen={onOpen} />;
+}
+
+/**
+ * What the airport has to do before a capability can run. Day-one is the only
+ * one worth colouring positively — the rest are neutral statements of work, not
+ * warnings, so they stay quiet.
+ */
+function ReadinessBadge({ readiness }: { readiness: Readiness }) {
+  const tone =
+    readiness.tier === "app"
+      ? "bg-green-100 text-green-800"
+      : readiness.tier === "feed"
+        ? "bg-amber-100 text-amber-800"
+        : readiness.tier === "beacons"
+          ? "bg-brand/10 text-brand"
+          : "bg-stone-100 text-stone-600";
+
+  return (
+    <span
+      className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-medium ${tone}`}
+      title={readiness.ask}
+    >
+      {readiness.label}
+    </span>
+  );
+}
+
+function NoMatchAnswer({
+  result,
+  onOpen,
+}: {
+  result: SearchResult;
+  onOpen: (id?: string) => void;
+}) {
+  return (
+    <div className={CARD}>
+      <div className="mb-2 inline-flex items-center gap-1.5 rounded-full bg-stone-200 px-3 py-1 text-sm font-medium text-stone-600">
+        <span className="h-2 w-2 rounded-full bg-stone-500" />
+        Not in the current data model
+      </div>
+      <p className="text-sm leading-relaxed text-stone-700">
+        {result.why_it_matters}
+      </p>
+      <button
+        onClick={() => onOpen()}
+        className="mt-3 rounded text-sm font-medium text-brand transition-colors hover:text-brand-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+      >
+        Browse all capabilities →
+      </button>
+    </div>
+  );
+}
+
+function CapabilityAnswer({
+  result,
+  onOpen,
+}: {
+  result: SearchResult;
+  onOpen: (id?: string) => void;
+}) {
+  return (
+    <div className={CARD}>
+      <div className="mb-4 flex flex-wrap items-center gap-3">
+        <span className="inline-flex items-center gap-1.5 rounded-full bg-green-100 px-3 py-1 text-sm font-medium text-green-800">
+          <span className="h-2 w-2 rounded-full bg-green-600" />
+          We can measure this
+        </span>
+        {result.matched_capability && (
+          <button
+            onClick={() => onOpen(result.matched_id ?? undefined)}
+            className="rounded text-sm font-semibold text-brand underline-offset-2 transition-colors hover:text-brand-ink hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+          >
+            {result.matched_capability}
+          </button>
+        )}
+        {result.readiness && <ReadinessBadge readiness={result.readiness} />}
+      </div>
+
+      {result.output_form && (
+        <InfoBlock label="What the output looks like">
+          <p className="text-sm leading-relaxed text-stone-700">
+            {result.output_form}
+          </p>
+        </InfoBlock>
+      )}
+
+      {result.data_needed.length > 0 && (
+        <InfoBlock label={"Data you’d need to collect"}>
+          <ul className="flex flex-col gap-2">
+            {result.data_needed.map((item, i) => (
+              <li
+                key={i}
+                className="flex gap-2.5 text-sm leading-relaxed text-stone-700"
+              >
+                <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-brand/50" />
+                {item}
+              </li>
+            ))}
+          </ul>
+        </InfoBlock>
+      )}
+
+      {result.why_it_matters && (
+        <InfoBlock label="Why this matters">
+          <p className="text-sm leading-relaxed text-stone-700">
+            {result.why_it_matters}
+          </p>
+        </InfoBlock>
+      )}
+
+      {result.examples?.length > 0 && (
+        <InfoBlock label="Examples">
+          <WorkedExamples examples={result.examples} />
+        </InfoBlock>
+      )}
+
+      {result.related.length > 0 && (
+        <InfoBlock label="Related capabilities">
+          <RelatedPills related={result.related} onOpen={onOpen} />
+        </InfoBlock>
+      )}
+    </div>
+  );
+}
+
+/**
+ * The most persuasive copy in the catalogue — and the longest, at roughly 800
+ * characters for the pair. Behind a disclosure so the answer card stays
+ * scannable, matching how the explorer presents them.
+ *
+ * The scenarios carry invented figures to make them concrete, so the caveat sits
+ * inside the disclosure, immediately above them: a prospect reads it in the same
+ * breath as the numbers and cannot mistake a vignette for a measurement of their
+ * own estate (CLAUDE.md §5).
+ */
+function WorkedExamples({ examples }: { examples: string[] }) {
+  return (
+    <details className="group/ex">
+      <summary className="inline-flex cursor-pointer list-none items-center gap-1.5 rounded text-sm font-medium text-brand transition-colors hover:text-brand-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand">
+        <svg
+          width="14"
+          height="14"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          aria-hidden="true"
+          className="transition-transform group-open/ex:rotate-90"
+        >
+          <polyline points="9 18 15 12 9 6" />
+        </svg>
+        See {examples.length === 2 ? "two" : examples.length} worked examples
+      </summary>
+      <p className="mt-3 text-xs italic text-stone-400">
+        Illustrative scenarios. The figures are made up to show the shape of the
+        insight — they are not measurements from your airport.
+      </p>
+      <ol className="mt-3 flex list-none flex-col gap-3">
+        {examples.map((ex, i) => (
+          <li
+            key={i}
+            className="border-l-2 border-brand/25 pl-3 text-sm leading-relaxed text-stone-700"
+          >
+            {ex}
+          </li>
+        ))}
+      </ol>
+    </details>
+  );
+}
+
+/** A "how it works" article — the answer to a method question. */
+function ExplainerAnswer({
+  result,
+  onOpen,
+}: {
+  result: SearchResult;
+  onOpen: (id?: string) => void;
+}) {
+  const article = result.explainer!;
+  return (
+    <div className={CARD}>
+      <div className="mb-3 flex flex-wrap items-center gap-3">
+        <span className="inline-flex items-center gap-1.5 rounded-full bg-brand/10 px-3 py-1 text-sm font-medium text-brand">
+          How it works
+        </span>
+      </div>
+
+      <h2 className="text-base font-semibold tracking-tight text-brand-ink">
+        {article.title}
+      </h2>
+
+      <div className="mt-3 flex flex-col gap-3">
+        {article.body.split("\n\n").map((para, i) => (
+          <p key={i} className="text-sm leading-relaxed text-stone-700">
+            {para}
+          </p>
+        ))}
+      </div>
+
+      {result.related.length > 0 && (
+        <InfoBlock label="Capabilities this underpins">
+          <RelatedPills related={result.related} onOpen={onOpen} />
+        </InfoBlock>
+      )}
+    </div>
+  );
+}
+
+/** Several capabilities in sequence, for a goal one capability can't answer. */
+function PlaybookAnswer({
+  result,
+  onOpen,
+}: {
+  result: SearchResult;
+  onOpen: (id?: string) => void;
+}) {
+  const play = result.playbook!;
+  return (
+    <div className={CARD}>
+      <div className="mb-3 flex flex-wrap items-center gap-3">
+        <span className="inline-flex items-center gap-1.5 rounded-full bg-brand/10 px-3 py-1 text-sm font-medium text-brand">
+          {play.steps.length} capabilities, in order
+        </span>
+      </div>
+
+      <h2 className="text-base font-semibold tracking-tight text-brand-ink">
+        {play.title}
+      </h2>
+
+      {result.why_it_matters && (
+        <p className="mt-2 text-sm leading-relaxed text-stone-700">
+          {result.why_it_matters}
+        </p>
+      )}
+
+      <ol className="mt-4 flex flex-col gap-4">
+        {play.steps.map((step, i) => (
+          <li key={step.id} className="flex gap-3">
+            <span
+              aria-hidden
+              className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-brand/10 text-xs font-semibold text-brand"
+            >
+              {i + 1}
+            </span>
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  onClick={() => onOpen(step.id)}
+                  className="rounded text-sm font-semibold text-brand underline-offset-2 transition-colors hover:text-brand-ink hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+                >
+                  {step.name}
+                </button>
+                <ReadinessBadge readiness={step.readiness} />
+              </div>
+              <p className="mt-1 text-sm leading-relaxed text-stone-700">
+                {step.why}
+              </p>
+            </div>
+          </li>
+        ))}
+      </ol>
+    </div>
+  );
+}
+
+/** "We hold this data — what does it unlock?" */
+function InventoryAnswer({
+  result,
+  onOpen,
+}: {
+  result: SearchResult;
+  onOpen: (id?: string) => void;
+}) {
+  const inv = result.inventory!;
+  const holdings = inv.sourceLabels.length
+    ? inv.sourceLabels.join(" and ")
+    : "no data feeds of your own";
+
+  return (
+    <div className={CARD}>
+      <div className="mb-3 flex flex-wrap items-center gap-3">
+        <span className="inline-flex items-center gap-1.5 rounded-full bg-brand/10 px-3 py-1 text-sm font-medium text-brand">
+          Your data position
+        </span>
+      </div>
+
+      <p className="text-sm leading-relaxed text-stone-700">
+        With {holdings},{" "}
+        <strong className="font-semibold text-brand-ink">
+          {inv.unlocked} of {inv.total}
+        </strong>{" "}
+        capabilities are reachable once the beacon network is in — and{" "}
+        <strong className="font-semibold text-brand-ink">
+          {inv.beforeBeacons}
+        </strong>{" "}
+        of those need no install at all.
+      </p>
+
+      {result.why_it_matters && (
+        <p className="mt-3 text-sm leading-relaxed text-stone-700">
+          {result.why_it_matters}
+        </p>
+      )}
+
+      {inv.highlights.length > 0 && (
+        <InfoBlock label="Where that gets you">
+          <ul className="flex flex-col gap-3">
+            {inv.highlights.map((h) => (
+              <li key={h.id}>
+                <button
+                  onClick={() => onOpen(h.id)}
+                  className="rounded text-sm font-semibold text-brand underline-offset-2 transition-colors hover:text-brand-ink hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+                >
+                  {h.name}
+                </button>
+                <p className="mt-0.5 text-sm leading-relaxed text-stone-700">
+                  {h.why}
+                </p>
+              </li>
+            ))}
+          </ul>
+        </InfoBlock>
+      )}
+
+      {inv.nextUnlock && (
+        <InfoBlock label="The biggest single addition">
+          <p className="text-sm leading-relaxed text-stone-700">
+            Adding {inv.nextUnlock.label} would open up a further{" "}
+            {inv.nextUnlock.additional} capabilities.
+          </p>
+        </InfoBlock>
+      )}
+    </div>
+  );
+}
+
+function RelatedPills({
+  related,
+  onOpen,
+}: {
+  related: RelatedCapability[];
+  onOpen: (id?: string) => void;
+}) {
+  return (
+    <div className="flex flex-wrap gap-2">
+      {related.map((r) => (
+        <button
+          key={r.id}
+          onClick={() => onOpen(r.id)}
+          className="inline-flex items-center rounded-full border border-stone-200 bg-white px-3 py-1 text-xs font-medium text-stone-600 transition-colors hover:border-brand hover:text-brand focus:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+        >
+          {r.name}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function InfoBlock({
   label,
   children,
 }: {
@@ -222,8 +896,8 @@ function ResultCard({
   children: React.ReactNode;
 }) {
   return (
-    <div className="rounded-2xl border border-stone-200 bg-white p-5 shadow-sm">
-      <h2 className="mb-3 text-xs font-semibold uppercase tracking-wide text-stone-400">
+    <div className="mt-4 first:mt-0">
+      <h2 className="mb-2 text-xs font-semibold uppercase tracking-wide text-stone-400">
         {label}
       </h2>
       {children}

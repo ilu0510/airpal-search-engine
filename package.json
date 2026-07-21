@@ -6,7 +6,9 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "next lint"
+    "lint": "next lint",
+    "check:data": "node scripts/check-data.js",
+    "check:copy": "node scripts/check-copy.js"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.68.0",

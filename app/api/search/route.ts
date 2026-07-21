@@ -3,12 +3,31 @@ import Anthropic from "@anthropic-ai/sdk";
 import { Ratelimit } from "@upstash/ratelimit";
 import { Redis } from "@upstash/redis";
 
-import matrix from "@/data/matrix.json";
+import {
+  CELLS,
+  CELL_BY_ID,
+  EXPLAINERS,
+  EXPLAINER_BY_ID,
+  PLAYBOOKS,
+  PLAYBOOK_BY_ID,
+  capabilityName,
+  plainDependencies,
+  readinessFor,
+  relatedFor,
+  normalizeSources,
+  inventoryFor,
+  type Readiness,
+  type Inventory,
+} from "@/lib/capabilities";
 
 // The model is confirmed by the operator; change here only.
 const MODEL = "claude-sonnet-5";
 
-const MAX_QUERY_LENGTH = 500;
+const MAX_WORDS = 500; // user-facing question limit
+const MAX_CHARS = 8000; // safety backstop (abuse / tokens)
+const MAX_MESSAGES = 30; // bound conversation length (tokens + abuse)
+const MAX_RELATED = 3; // same-theme siblings surfaced alongside the primary match
+const MAX_TOKENS = 1024; // the model now writes one paragraph, not a whole answer
 
 export const runtime = "nodejs";
 
@@ -44,64 +63,216 @@ function getClientIp(req: NextRequest): string {
 }
 
 // ---------------------------------------------------------------------------
-// System prompt
+// What the model sees.
+//
+// Only what it needs in order to CHOOSE. Every fact it might otherwise
+// paraphrase — the output form, the data requirements, the readiness — is
+// resolved from the data after it answers, so the same capability is described
+// identically on every request and nothing can be embellished.
 // ---------------------------------------------------------------------------
-const CAPABILITIES_JSON = JSON.stringify((matrix as { cells: unknown[] }).cells);
+const CAPABILITIES_JSON = JSON.stringify(
+  CELLS.map(({ id, row, column, what_it_is, decision_enabled }) => ({
+    id,
+    row,
+    column,
+    what_it_is,
+    decision_enabled,
+  }))
+);
 
-const SYSTEM_PROMPT = `You are the answer engine behind "AirPal Data Explorer", a search tool over a FIXED catalogue of analytical capabilities for an airport-data platform called AirPal.
+const EXPLAINERS_JSON = JSON.stringify(
+  EXPLAINERS.map(({ id, title, summary, question_forms }) => ({
+    id,
+    title,
+    summary,
+    answers_questions_like: question_forms,
+  }))
+);
 
-Each capability is one cell of a matrix: a movement metric (row) crossed with a data source (column). Here is the complete, authoritative list of capabilities as JSON. This is your ONLY source of truth — do not invent, extrapolate, or assume any capability that is not in this list:
+const PLAYBOOKS_JSON = JSON.stringify(
+  PLAYBOOKS.map(({ id, title, question, steps }) => ({
+    id,
+    title,
+    question,
+    step_count: steps.length,
+  }))
+);
 
+const SYSTEM_PROMPT = `You are the answer engine behind "AirPal Data Analytics", a pre-sales tool that shows airport commercial teams what AirPal's airport-data platform can tell them.
+
+You answer ONLY from the three fixed catalogues below. Never invent, extrapolate, or assume anything that is not in them.
+
+## 1. CAPABILITIES — what AirPal can measure
+Each is one cell of a matrix: a movement metric (row) crossed with a data source (column).
 ${CAPABILITIES_JSON}
 
-Your job: match the user's question to the single closest capability, judging by its row, column, and what_it_is.
+## 2. EXPLAINERS — how the platform works
+Authored articles answering questions about method, not about what can be measured.
+${EXPLAINERS_JSON}
 
-Respond with ONLY a valid JSON object (no markdown code fences, no prose before or after) with EXACTLY this shape:
-{
-  "can_answer": boolean,
-  "matched_capability": string | null,
-  "output_form": string,
-  "data_needed": string[],
-  "why_it_matters": string
-}
+## 3. PLAYBOOKS — ordered sequences of capabilities that answer a broad commercial goal
+${PLAYBOOKS_JSON}
 
-Rules:
-- If a capability matches the question:
-  * can_answer = true
-  * matched_capability = the capability named as "<row> × <column>" (e.g. "Zone Footfall × POS")
-  * output_form = derive from that capability's what_it_is. State whether it is statistics, a chart, or a description. If it is a chart, say EXACTLY what is plotted — the x-axis, the y-axis, and any series/breakdown.
-  * data_needed = that capability's "dependencies", each rewritten in plain language a non-technical airport executive would understand.
-  * why_it_matters = the commercial decision this enables, grounded in that capability's "decision_enabled", written for an airport Head of Commercial.
-- If NOTHING in the list matches:
-  * can_answer = false
-  * matched_capability = null
-  * output_form = "" (empty string)
-  * data_needed = []
-  * why_it_matters = briefly explain that the question is outside AirPal's current data model, and name the 1-2 closest capabilities that ARE covered (by their "<row> × <column>" names). Never invent a capability.
-- Be concrete and commercial in tone, as if briefing an airport Head of Commercial. No hedging, no meta-commentary, no apologies. Use the "×" character between row and column in capability names.`;
+## How to answer
+You are in a conversation. Use earlier turns for context, but answer the LATEST user message. Report by calling the "report_answer" tool, choosing exactly one "kind":
+
+- "capability" — the user asked what AirPal can measure, and one capability is the closest match. Set matched_id to that capability's id.
+- "playbook" — the user asked a broad commercial goal that genuinely needs several capabilities in sequence ("how do I raise retail revenue?", "how do I set lease prices?"). Set matched_id to the playbook id. Prefer a single capability when the question is specific; use a playbook only when one capability would be an incomplete answer.
+- "explainer" — the user asked how something works, how data is collected, how accurate it is, what they must supply, what it costs them, about privacy or GDPR, what they get on day one, or what a term means. Set matched_id to the explainer id.
+- "inventory" — the user described the data THEY already hold and asked what it unlocks ("we only have till data and our flight system — what could you tell us?"). Set available_sources to the data sources they mentioned, in their own words. Leave matched_id empty.
+- "none" — nothing in any catalogue matches. Leave matched_id empty.
+
+Then write "why_it_matters": one short paragraph in the third person, about what an airport Head of Commercial can do with it. Say "the commercial team" or "the Head of Commercial". Never "you" or "your" — the browse catalogue is written in the third person, so the same capability must read the same way whether it is asked for or browsed to.
+- For "capability": the commercial decision it enables, grounded in that capability's decision_enabled.
+- For "playbook": why these steps in this order answer their goal.
+- For "explainer": a one-line framing of what the article covers. Keep it brief — the article body speaks for itself.
+- For "inventory": a brief, encouraging read of what their position allows.
+- For "none": say plainly that it is outside AirPal's current data model, and name the 1-2 closest capabilities that ARE covered, by their "<row> × <column>" names.
+
+## Tone and truthfulness
+Concrete and commercial, as if briefing an airport Head of Commercial. No hedging, no apologies, no meta-commentary. Use the "×" character between row and column.
+
+AirPal measures a panel of passengers who use the AirPal app — not every passenger in the terminal. Speak in shares, rates, ratios and trends. Never promise absolute passenger head counts. (Revenue from till data is the exception: that is a complete record, not a sample.)
+
+Never state what a capability's output looks like, what data it requires, or how ready it is — those are attached automatically after you answer. Do not describe them yourself.`;
+
+// Structured-output tool: the model returns a schema-validated object, so we
+// never parse free-text JSON (which occasionally arrives malformed).
+const ANSWER_TOOL: Anthropic.Tool = {
+  name: "report_answer",
+  description:
+    "Report the single best answer to the user's latest question, chosen from the fixed catalogues of capabilities, explainers and playbooks.",
+  input_schema: {
+    type: "object",
+    properties: {
+      kind: {
+        type: "string",
+        enum: ["capability", "explainer", "playbook", "inventory", "none"],
+        description:
+          "Which catalogue answers the latest question, or 'none' if nothing does.",
+      },
+      matched_id: {
+        type: "string",
+        description:
+          "The exact id of the matched capability, explainer or playbook. Empty string for kind 'inventory' or 'none'.",
+      },
+      available_sources: {
+        type: "array",
+        items: { type: "string" },
+        description:
+          "Only for kind 'inventory': the data sources the user said they already have, in their own words. Empty array otherwise.",
+      },
+      why_it_matters: {
+        type: "string",
+        description:
+          "One short paragraph addressed to an airport Head of Commercial, following the rules for the chosen kind.",
+      },
+    },
+    required: ["kind", "matched_id", "available_sources", "why_it_matters"],
+  },
+};
 
 // ---------------------------------------------------------------------------
-// Response shape returned to the client
+// Shapes
 // ---------------------------------------------------------------------------
-interface SearchResult {
-  can_answer: boolean;
-  matched_capability: string | null;
-  output_form: string;
-  data_needed: string[];
+type AnswerKind = "capability" | "explainer" | "playbook" | "inventory" | "none";
+
+const ANSWER_KINDS: AnswerKind[] = [
+  "capability",
+  "explainer",
+  "playbook",
+  "inventory",
+  "none",
+];
+
+interface ModelResult {
+  kind: AnswerKind;
+  matched_id: string | null;
+  available_sources: string[];
   why_it_matters: string;
 }
 
-// Strip stray markdown fences and pull out the first JSON object.
-function parseModelJson(raw: string): SearchResult {
+interface RelatedCapability {
+  id: string;
+  name: string;
+}
+
+interface ExplainerPayload {
+  id: string;
+  title: string;
+  summary: string;
+  body: string;
+}
+
+interface PlaybookStepPayload {
+  id: string;
+  name: string;
+  why: string;
+  readiness: Readiness;
+}
+
+interface PlaybookPayload {
+  id: string;
+  title: string;
+  question: string;
+  steps: PlaybookStepPayload[];
+}
+
+/**
+ * Superset of the previous contract — every field the old client read is still
+ * present and still means the same thing, so nothing breaks.
+ */
+interface SearchResult {
+  kind: AnswerKind;
+  can_answer: boolean;
+  matched_id: string | null;
+  matched_capability: string | null;
+  output_form: string;
+  data_needed: string[];
+  /** Illustrative worked scenarios; empty for non-capability answers. */
+  examples: string[];
+  why_it_matters: string;
+  related: RelatedCapability[];
+  readiness: Readiness | null;
+  explainer: ExplainerPayload | null;
+  playbook: PlaybookPayload | null;
+  inventory: Inventory | null;
+}
+
+type ChatRole = "user" | "assistant";
+interface ChatMessage {
+  role: ChatRole;
+  content: string;
+}
+
+// Coerce an untrusted object (tool input, or parsed text) into ModelResult.
+function normalizeModel(parsed: unknown): ModelResult {
+  const p = (parsed ?? {}) as Partial<ModelResult>;
+  const kind =
+    typeof p.kind === "string" && (ANSWER_KINDS as string[]).includes(p.kind)
+      ? (p.kind as AnswerKind)
+      : "none";
+  return {
+    kind,
+    matched_id: typeof p.matched_id === "string" ? p.matched_id : null,
+    available_sources: Array.isArray(p.available_sources)
+      ? p.available_sources.filter((s): s is string => typeof s === "string")
+      : [],
+    why_it_matters:
+      typeof p.why_it_matters === "string" ? p.why_it_matters : "",
+  };
+}
+
+// Fallback only: if the model ever returns text instead of a tool call, strip
+// stray markdown fences / prose and parse the first JSON object.
+function parseModelJson(raw: string): ModelResult {
   let text = raw.trim();
 
-  // Remove ```json ... ``` or ``` ... ``` fences if the model added them.
   const fenceMatch = text.match(/```(?:json)?\s*([\s\S]*?)\s*```/i);
   if (fenceMatch) {
     text = fenceMatch[1].trim();
   }
 
-  // If there is still surrounding prose, isolate the outermost JSON object.
   if (!text.startsWith("{")) {
     const start = text.indexOf("{");
     const end = text.lastIndexOf("}");
@@ -110,21 +281,181 @@ function parseModelJson(raw: string): SearchResult {
     }
   }
 
-  const parsed = JSON.parse(text) as Partial<SearchResult>;
+  return normalizeModel(JSON.parse(text));
+}
 
+// ---------------------------------------------------------------------------
+// Resolve the model's choice against the data. The model supplies ids and one
+// paragraph; everything else here comes from matrix.json, so a wrong id degrades
+// to "no match" rather than producing an invented answer.
+// ---------------------------------------------------------------------------
+function emptyResult(kind: AnswerKind, why: string): SearchResult {
   return {
-    can_answer: Boolean(parsed.can_answer),
-    matched_capability:
-      typeof parsed.matched_capability === "string"
-        ? parsed.matched_capability
-        : null,
-    output_form: typeof parsed.output_form === "string" ? parsed.output_form : "",
-    data_needed: Array.isArray(parsed.data_needed)
-      ? parsed.data_needed.filter((d): d is string => typeof d === "string")
-      : [],
-    why_it_matters:
-      typeof parsed.why_it_matters === "string" ? parsed.why_it_matters : "",
+    kind,
+    can_answer: false,
+    matched_id: null,
+    matched_capability: null,
+    output_form: "",
+    data_needed: [],
+    examples: [],
+    why_it_matters: why,
+    related: [],
+    readiness: null,
+    explainer: null,
+    playbook: null,
+    inventory: null,
   };
+}
+
+function resolve(model: ModelResult): SearchResult {
+  const base = emptyResult(model.kind, model.why_it_matters);
+
+  if (model.kind === "capability") {
+    const cell = model.matched_id ? CELL_BY_ID.get(model.matched_id) : undefined;
+    if (!cell) return emptyResult("none", model.why_it_matters);
+    return {
+      ...base,
+      can_answer: true,
+      matched_id: cell.id,
+      matched_capability: capabilityName(cell),
+      output_form: cell.output_form,
+      data_needed: plainDependencies(cell),
+      // Illustrative, with invented figures — the client must label them.
+      examples: cell.examples,
+      related: relatedFor(cell, MAX_RELATED),
+      readiness: readinessFor(cell),
+    };
+  }
+
+  if (model.kind === "explainer") {
+    const article = model.matched_id
+      ? EXPLAINER_BY_ID.get(model.matched_id)
+      : undefined;
+    if (!article) return emptyResult("none", model.why_it_matters);
+    return {
+      ...base,
+      can_answer: true,
+      matched_id: article.id,
+      explainer: {
+        id: article.id,
+        title: article.title,
+        summary: article.summary,
+        body: article.body,
+      },
+      // Point back into the catalogue so an explainer is never a dead end.
+      related: article.related_capabilities
+        .map((id) => CELL_BY_ID.get(id))
+        .filter((c): c is NonNullable<typeof c> => Boolean(c))
+        .map((c) => ({ id: c.id, name: capabilityName(c) })),
+    };
+  }
+
+  if (model.kind === "playbook") {
+    const play = model.matched_id
+      ? PLAYBOOK_BY_ID.get(model.matched_id)
+      : undefined;
+    if (!play) return emptyResult("none", model.why_it_matters);
+    const steps = play.steps
+      .map((s) => {
+        const cell = CELL_BY_ID.get(s.capability_id);
+        if (!cell) return null; // defensive: unknown id is dropped, never shown
+        return {
+          id: cell.id,
+          name: capabilityName(cell),
+          why: s.why,
+          readiness: readinessFor(cell),
+        };
+      })
+      .filter((s): s is PlaybookStepPayload => s !== null);
+
+    if (steps.length === 0) return emptyResult("none", model.why_it_matters);
+    return {
+      ...base,
+      can_answer: true,
+      matched_id: play.id,
+      playbook: {
+        id: play.id,
+        title: play.title,
+        question: play.question,
+        steps,
+      },
+    };
+  }
+
+  if (model.kind === "inventory") {
+    const sources = normalizeSources(model.available_sources);
+    return {
+      ...base,
+      can_answer: true,
+      inventory: inventoryFor(sources),
+    };
+  }
+
+  return base;
+}
+
+function wordCount(s: string): number {
+  const t = s.trim();
+  return t ? t.split(/\s+/).length : 0;
+}
+
+// Accepts either the conversational shape { messages: [...] } or the legacy
+// single-turn shape { query: "..." }. Returns validated chat messages or an
+// error string.
+function readMessages(
+  body: unknown
+): { messages: ChatMessage[] } | { error: string } {
+  const b = body as { messages?: unknown; query?: unknown };
+
+  // Legacy single-turn form.
+  if (b?.messages === undefined && typeof b?.query === "string") {
+    const q = b.query;
+    if (q.trim().length === 0)
+      return { error: "A non-empty 'query' string is required." };
+    if (q.length > MAX_CHARS) return { error: "Query is too long." };
+    if (wordCount(q) > MAX_WORDS)
+      return { error: `Query must be ${MAX_WORDS} words or fewer.` };
+    return { messages: [{ role: "user", content: q }] };
+  }
+
+  if (!Array.isArray(b?.messages) || b.messages.length === 0) {
+    return {
+      error: "A non-empty 'messages' array (or a 'query' string) is required.",
+    };
+  }
+  if (b.messages.length > MAX_MESSAGES) {
+    return { error: `Conversation is too long (max ${MAX_MESSAGES} messages).` };
+  }
+
+  const messages: ChatMessage[] = [];
+  for (const m of b.messages) {
+    const mm = m as { role?: unknown; content?: unknown };
+    if (
+      (mm.role !== "user" && mm.role !== "assistant") ||
+      typeof mm.content !== "string"
+    ) {
+      return {
+        error:
+          "Each message must have a role of 'user' or 'assistant' and string content.",
+      };
+    }
+    if (mm.role === "user") {
+      if (mm.content.length > MAX_CHARS) {
+        return { error: "Each question is too long." };
+      }
+      if (wordCount(mm.content) > MAX_WORDS) {
+        return { error: `Each question must be ${MAX_WORDS} words or fewer.` };
+      }
+    }
+    messages.push({ role: mm.role, content: mm.content });
+  }
+
+  const last = messages[messages.length - 1];
+  if (last.role !== "user" || last.content.trim().length === 0) {
+    return { error: "The latest message must be a non-empty user question." };
+  }
+
+  return { messages };
 }
 
 export async function POST(req: NextRequest) {
@@ -140,20 +471,11 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const query = (body as { query?: unknown })?.query;
-    if (typeof query !== "string" || query.trim().length === 0) {
-      return NextResponse.json(
-        { error: "A non-empty 'query' string is required." },
-        { status: 400 }
-      );
+    const read = readMessages(body);
+    if ("error" in read) {
+      return NextResponse.json({ error: read.error }, { status: 400 });
     }
-
-    if (query.length > MAX_QUERY_LENGTH) {
-      return NextResponse.json(
-        { error: `Query must be ${MAX_QUERY_LENGTH} characters or fewer.` },
-        { status: 400 }
-      );
-    }
+    const { messages } = read;
 
     // --- Rate limit --------------------------------------------------------
     if (ratelimit) {
@@ -184,29 +506,39 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // --- Call the model ----------------------------------------------------
+    // --- Call the model (forced structured output) -------------------------
     const anthropic = new Anthropic({ apiKey });
 
     const message = await anthropic.messages.create({
       model: MODEL,
-      max_tokens: 1024,
+      max_tokens: MAX_TOKENS,
       system: SYSTEM_PROMPT,
-      messages: [{ role: "user", content: query }],
+      tools: [ANSWER_TOOL],
+      tool_choice: { type: "tool", name: ANSWER_TOOL.name },
+      messages: messages.map((m) => ({ role: m.role, content: m.content })),
     });
 
-    const rawText = message.content
-      .filter((block): block is Anthropic.TextBlock => block.type === "text")
-      .map((block) => block.text)
-      .join("")
-      .trim();
+    // Prefer the schema-validated tool input; fall back to text parsing.
+    const toolUse = message.content.find(
+      (b): b is Anthropic.ToolUseBlock =>
+        b.type === "tool_use" && b.name === ANSWER_TOOL.name
+    );
 
-    if (!rawText) {
-      throw new Error("Model returned an empty response.");
+    let model: ModelResult;
+    if (toolUse) {
+      model = normalizeModel(toolUse.input);
+    } else {
+      const rawText = message.content
+        .filter((b): b is Anthropic.TextBlock => b.type === "text")
+        .map((b) => b.text)
+        .join("")
+        .trim();
+      if (!rawText) throw new Error("Model returned no usable content.");
+      model = parseModelJson(rawText);
     }
 
-    const result = parseModelJson(rawText);
-
-    return NextResponse.json(result, { status: 200 });
+    // --- Resolve against the data (never trust a hallucinated id) ----------
+    return NextResponse.json(resolve(model), { status: 200 });
   } catch (err) {
     // Never log the API key; log only a safe message.
     console.error(
