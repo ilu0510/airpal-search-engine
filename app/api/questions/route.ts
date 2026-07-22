@@ -9,30 +9,17 @@
  *   GET /api/questions?format=csv&key=<key> → CSV
  */
 import { NextRequest, NextResponse } from "next/server";
-import { createHash, timingSafeEqual } from "crypto";
 
 import { readQuestions, type QuestionLogEntry } from "@/lib/question-log";
 import { REDIS_CONFIGURED } from "@/lib/redis";
+// Shared with /api/events so the two admin reads cannot drift apart.
+import { isAuthorised, NOINDEX } from "@/lib/admin-auth";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic"; // never cache an admin read
 
 const DEFAULT_LIMIT = 500;
 const MAX_LIMIT = 5000;
-
-/** Hash both sides so the compare is fixed-length and leaks no key length. */
-function sha256(s: string): Buffer {
-  return createHash("sha256").update(s, "utf8").digest();
-}
-
-function isAuthorised(req: NextRequest, expected: string): boolean {
-  const header = req.headers.get("authorization") ?? "";
-  const supplied = header.toLowerCase().startsWith("bearer ")
-    ? header.slice(7).trim()
-    : (req.nextUrl.searchParams.get("key") ?? "");
-  if (!supplied) return false;
-  return timingSafeEqual(sha256(supplied), sha256(expected));
-}
 
 function readLimit(req: NextRequest): number {
   const raw = Number(req.nextUrl.searchParams.get("limit"));
@@ -43,10 +30,12 @@ function readLimit(req: NextRequest): number {
 const CSV_COLUMNS = [
   "ts",
   "conversation",
+  "session",
   "turn",
   "question",
   "kind",
   "can_answer",
+  "match_confidence",
   "matched_id",
   "matched",
   "ms",
@@ -65,8 +54,6 @@ function toCsv(entries: QuestionLogEntry[]): string {
   // BOM so Excel opens UTF-8 questions correctly.
   return `﻿${CSV_COLUMNS.join(",")}\n${rows.join("\n")}\n`;
 }
-
-const NOINDEX = { "X-Robots-Tag": "noindex, nofollow" } as const;
 
 export async function GET(req: NextRequest) {
   const expected = process.env.QUESTIONS_ADMIN_KEY;

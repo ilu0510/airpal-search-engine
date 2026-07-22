@@ -300,10 +300,17 @@ Stack: **Next.js (App Router) + TypeScript + Tailwind CSS**, official
 | `app/CapabilitiesExplorer.tsx` | Browse UI: value-area tiles → capability cards → detail, plus a "How it works" section listing the explainers. **(→ free-explore component)** |
 | `app/api/search/route.ts` | The only server route. Injects the three catalogues into the system prompt, forces the `report_answer` tool call, resolves the choice against the data. Holds `MODEL`, limits, rate-limit setup. |
 | `app/api/questions/route.ts` | Reads the question log back out. `GET`, JSON or CSV. **Fails closed:** no `QUESTIONS_ADMIN_KEY` → 503, wrong key → 401. Never unauthenticated. |
-| `app/admin/page.tsx` + `app/admin/QuestionLogViewer.tsx` | Internal viewer for the question log — key gate, summary stats, unanswered filter, CSV download. Unlinked from the product, `noindex`, disallowed in `robots.txt`. Not a pitch surface: plain by intent. |
+| `app/api/events/route.ts` | The interaction log. `POST` is **public** (the browser calls it) — rate limited 60/min/IP, and it writes nothing it hasn't resolved against `matrix.json`. `GET` is admin-only on the same key, JSON or CSV, and fails closed identically. |
+| `app/admin/page.tsx` + `AdminConsole.tsx` | One key gate, two tabs: **Questions** and **Interactions**. Unlinked from the product, `noindex`, disallowed in `robots.txt`. Not a pitch surface: plain by intent. |
+| `app/admin/QuestionLogViewer.tsx` | Questions tab — summary stats, unanswered / stretched filters, CSV. Assumes the key is already good; the gate lives in `AdminConsole`. |
+| `app/admin/InteractionLogViewer.tsx` | Interactions tab — most-read capabilities, value areas, how people reached a capability, articles read, plus a raw feed that pins to one visit when a session chip is clicked. |
+| `app/admin/ui.tsx` | Shared admin furniture (stat grid, rank bars, CSV builder). Keeps the two viewers from duplicating each other. |
 | `lib/capabilities.ts` | **Shared read model.** Types, data exports, and every derivation — `readinessFor`, `relatedFor`, `plainDependencies`, `inventoryFor`. Imported by *both* the route and the explorer so they cannot disagree. |
-| `lib/redis.ts` | The one Upstash client, shared by rate limiting and the question log. `null` when the env vars are absent — callers must handle that. |
+| `lib/redis.ts` | The one Upstash client, shared by rate limiting and both logs. `null` when the env vars are absent — callers must handle that. |
 | `lib/question-log.ts` | Records and reads every question asked. Server-only — nothing under `app/` may import it from a *client* component (the admin viewer takes a **type-only** import, which is erased at build). |
+| `lib/events.ts` | Records and reads every capability, value area and article opened. Server-only, same rules as the question log. **Resolves every label itself** from `matrix.json` — see below. |
+| `lib/track.ts` | The browser half of the interaction log: mints the `session` id, queues events, flushes on a timer and on the way out via `sendBeacon`. Client-only. |
+| `lib/admin-auth.ts` | The timing-safe bearer-key check, shared by both admin reads so they cannot drift apart. |
 | `public/robots.txt` | Keeps `/admin` and `/api/` out of search indexes. |
 | `data/matrix.json` | Single source of truth. Ships to the browser — keep it prospect-safe. |
 | `data/internal-notes.json` | Analyst-only `difficulty` / `note` + open questions. **Never import from `app/`.** |
@@ -313,6 +320,17 @@ Stack: **Next.js (App Router) + TypeScript + Tailwind CSS**, official
 - The **Anthropic API key is server-side only** (read from
   `process.env.ANTHROPIC_API_KEY` inside the route) and is never sent to the
   browser or logged.
+- **The interaction log applies the same rule to the browser that the search
+  route applies to the model: the client only ever names an id, and the server
+  supplies the label.** `POST /api/events` is public, so an event whose `target`
+  does not resolve against `matrix.json` is **dropped, not stored** — nothing a
+  crafted request types can reach the admin table. Capability names, value-area
+  names and article titles in the log are always resolved server-side.
+- **Both logs share a `session` id** — a random id minted per page load, held in
+  memory only (never a cookie, never `localStorage`), so a refresh mints a new
+  one. It joins what a visit browsed to what it then asked. Still **no IP and no
+  visitor identifier**, which is the promise the privacy explainer makes; keep it
+  that way.
 - Model id lives in the `MODEL` constant: **`claude-sonnet-5`**. Change it only
   there.
 - Queries over **500 words** are rejected with `400` (with an 8,000-character
@@ -402,7 +420,16 @@ Not yet built; the current code is the starting point:
    readable at `/admin` behind `QUESTIONS_ADMIN_KEY`. The unanswered questions are
    the point: each is a gap in `matrix.json` or a capability worth building. No IP
    or visitor identifier is stored — see `docs/deploying.md` § The question log.
-7. **Deploy** to Vercel on `data-analytics.airpal.co.uk`. ← next
+7. ~~**Track what gets explored**~~ ✅ done — the free-explore catalogue was the
+   other half of the product and was completely unmeasured: it reads
+   `matrix.json` client-side, so browsing produced no request and left no trace.
+   `lib/track.ts` + `lib/events.ts` now record value areas opened, capabilities
+   read, articles read, and **which surface sent the visitor there** — so the
+   "2–3 quietly-listed related capabilities" bet in §3a can be checked against
+   evidence rather than assumed. Readable in the **Interactions** tab at `/admin`.
+   Deliberately *not* recorded: back-navigation, closing the dialog, and
+   worked-example expansions — noise nobody would act on.
+8. **Deploy** to Vercel on `data-analytics.airpal.co.uk`. ← next
 
 ### Facts AirPal still owes this tool
 

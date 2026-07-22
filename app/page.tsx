@@ -3,9 +3,17 @@
 import { useEffect, useRef, useState, FormEvent, KeyboardEvent } from "react";
 import CapabilitiesExplorer from "./CapabilitiesExplorer";
 import AirPalLogo from "./AirPalLogo";
+import { track, sessionId, type EventSource } from "@/lib/track";
 
 // Type-only import: erased at build time, so this pulls no data into the bundle.
 import type { Readiness, Inventory } from "@/lib/capabilities";
+
+/**
+ * Opens the explorer, optionally straight to one capability, and records which
+ * surface sent the visitor there. Every route into the catalogue goes through
+ * this, so `source` is never guessed after the fact.
+ */
+type OpenExplorer = (id: string | undefined, source: EventSource) => void;
 
 interface RelatedCapability {
   id: string;
@@ -13,6 +21,13 @@ interface RelatedCapability {
 }
 
 type AnswerKind = "capability" | "explainer" | "playbook" | "inventory" | "none";
+
+/**
+ * Whether the matched capability measures what was asked ("direct") or is the
+ * nearest real read on it ("adjacent"). Both are affirmative answers — the agent
+ * is deliberately generous, and only the badge differs.
+ */
+type MatchConfidence = "direct" | "adjacent";
 
 interface ExplainerPayload {
   id: string;
@@ -39,6 +54,7 @@ interface PlaybookPayload {
 interface SearchResult {
   kind: AnswerKind;
   can_answer: boolean;
+  match_confidence: MatchConfidence;
   matched_id: string | null;
   matched_capability: string | null;
   output_form: string;
@@ -148,10 +164,16 @@ export default function Home() {
     return () => ro.disconnect();
   }, [started]);
 
-  function openExplorer(capabilityId?: string) {
+  const openExplorer: OpenExplorer = (capabilityId, source) => {
+    // Recorded here rather than inside the explorer because only this side knows
+    // which surface was clicked. The explorer deliberately does not re-record
+    // the capability it opens on — that would double-count every deep link.
+    track("explorer_open", { source });
+    if (capabilityId) track("capability_view", { target: capabilityId, source });
+
     setExplorerCapabilityId(capabilityId ?? null);
     setExplorerOpen(true);
-  }
+  };
 
   const wordCount = countWords(input);
   const overLimit = wordCount > MAX_WORDS;
@@ -182,6 +204,9 @@ export default function Home() {
         body: JSON.stringify({
           messages: apiMessages,
           conversationId: conversationId(),
+          // Same id the interaction log uses, so this question can be read
+          // alongside whatever the visitor browsed in the same sitting.
+          session: sessionId(),
         }),
       });
       const data = await res.json();
@@ -218,7 +243,7 @@ export default function Home() {
     <main className="relative mx-auto flex min-h-screen w-full max-w-2xl flex-col px-5">
       {/* Trigger: opens the capabilities explorer overview */}
       <button
-        onClick={() => openExplorer()}
+        onClick={() => openExplorer(undefined, "nav")}
         aria-label="Explore all capabilities"
         className="fixed right-4 top-4 z-40 inline-flex items-center gap-1.5 rounded-full border border-stone-200 bg-white/80 px-3 py-2 text-sm font-medium text-stone-700 shadow-sm backdrop-blur transition-colors hover:border-brand hover:text-brand focus:outline-none focus-visible:ring-2 focus-visible:ring-brand sm:px-4"
       >
@@ -539,13 +564,47 @@ function AssistantAnswer({
   onOpen,
 }: {
   result: SearchResult;
-  onOpen: (id?: string) => void;
+  onOpen: OpenExplorer;
 }) {
   if (!result.can_answer) return <NoMatchAnswer result={result} onOpen={onOpen} />;
   if (result.explainer) return <ExplainerAnswer result={result} onOpen={onOpen} />;
   if (result.playbook) return <PlaybookAnswer result={result} onOpen={onOpen} />;
   if (result.inventory) return <InventoryAnswer result={result} onOpen={onOpen} />;
   return <CapabilityAnswer result={result} onOpen={onOpen} />;
+}
+
+/**
+ * Both states are a yes — this is a pre-sales tool, and a question the catalogue
+ * only half-covers still gets an answer rather than a refusal.
+ *
+ * The two are distinguished because they are not the same promise. "We can
+ * measure this" means the capability measures the thing that was asked about.
+ * "We can get at this" means it answers the question underneath — the closest
+ * real read, which is often what a buyer actually needs. Collapsing them into
+ * one green badge would be more positive and less true: an evaluator who later
+ * finds the capability doesn't do what the badge implied loses trust in the
+ * other 82 as well.
+ *
+ * To make both read identically, return the green branch for either confidence.
+ */
+function MatchBadge({ confidence }: { confidence: MatchConfidence }) {
+  if (confidence === "adjacent") {
+    return (
+      <span
+        className="inline-flex items-center gap-1.5 rounded-full bg-brand/10 px-3 py-1 text-sm font-medium text-brand"
+        title="The closest capability to what was asked — see what it measures below"
+      >
+        <span className="h-2 w-2 rounded-full bg-brand" />
+        We can get at this
+      </span>
+    );
+  }
+  return (
+    <span className="inline-flex items-center gap-1.5 rounded-full bg-green-100 px-3 py-1 text-sm font-medium text-green-800">
+      <span className="h-2 w-2 rounded-full bg-green-600" />
+      We can measure this
+    </span>
+  );
 }
 
 /**
@@ -578,13 +637,17 @@ function NoMatchAnswer({
   onOpen,
 }: {
   result: SearchResult;
-  onOpen: (id?: string) => void;
+  onOpen: OpenExplorer;
 }) {
   return (
     <div className={CARD}>
+      {/* Reserved for questions with no relationship to passengers, terminals,
+          tenants, timing or spend — payroll, maintenance, the weather. Anything
+          the catalogue half-covers now returns a capability with an "adjacent"
+          match instead, so reaching this card is rare and means what it says. */}
       <div className="mb-2 inline-flex items-center gap-1.5 rounded-full bg-stone-200 px-3 py-1 text-sm font-medium text-stone-600">
         <span className="h-2 w-2 rounded-full bg-stone-500" />
-        Not in the current data model
+        Outside what AirPal measures
       </div>
       <p className="text-sm leading-relaxed text-stone-700">
         {result.why_it_matters}
@@ -596,12 +659,16 @@ function NoMatchAnswer({
           does exist. */}
       {result.related.length > 0 && (
         <InfoBlock label="Closest capabilities we do cover">
-          <RelatedPills related={result.related} onOpen={onOpen} />
+          <RelatedPills
+            related={result.related}
+            onOpen={onOpen}
+            source="search_related"
+          />
         </InfoBlock>
       )}
 
       <button
-        onClick={() => onOpen()}
+        onClick={() => onOpen(undefined, "nav")}
         className="mt-3 rounded text-sm font-medium text-brand transition-colors hover:text-brand-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-brand"
       >
         Browse all capabilities →
@@ -615,18 +682,17 @@ function CapabilityAnswer({
   onOpen,
 }: {
   result: SearchResult;
-  onOpen: (id?: string) => void;
+  onOpen: OpenExplorer;
 }) {
   return (
     <div className={CARD}>
       <div className="mb-4 flex flex-wrap items-center gap-3">
-        <span className="inline-flex items-center gap-1.5 rounded-full bg-green-100 px-3 py-1 text-sm font-medium text-green-800">
-          <span className="h-2 w-2 rounded-full bg-green-600" />
-          We can measure this
-        </span>
+        <MatchBadge confidence={result.match_confidence} />
         {result.matched_capability && (
           <button
-            onClick={() => onOpen(result.matched_id ?? undefined)}
+            onClick={() =>
+              onOpen(result.matched_id ?? undefined, "search_match")
+            }
             className="rounded text-sm font-semibold text-brand underline-offset-2 transition-colors hover:text-brand-ink hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-brand"
           >
             {result.matched_capability}
@@ -675,7 +741,11 @@ function CapabilityAnswer({
 
       {result.related.length > 0 && (
         <InfoBlock label="Related capabilities">
-          <RelatedPills related={result.related} onOpen={onOpen} />
+          <RelatedPills
+            related={result.related}
+            onOpen={onOpen}
+            source="search_related"
+          />
         </InfoBlock>
       )}
     </div>
@@ -736,7 +806,7 @@ function ExplainerAnswer({
   onOpen,
 }: {
   result: SearchResult;
-  onOpen: (id?: string) => void;
+  onOpen: OpenExplorer;
 }) {
   const article = result.explainer!;
   return (
@@ -761,7 +831,11 @@ function ExplainerAnswer({
 
       {result.related.length > 0 && (
         <InfoBlock label="Capabilities this underpins">
-          <RelatedPills related={result.related} onOpen={onOpen} />
+          <RelatedPills
+            related={result.related}
+            onOpen={onOpen}
+            source="explainer_related"
+          />
         </InfoBlock>
       )}
     </div>
@@ -774,7 +848,7 @@ function PlaybookAnswer({
   onOpen,
 }: {
   result: SearchResult;
-  onOpen: (id?: string) => void;
+  onOpen: OpenExplorer;
 }) {
   const play = result.playbook!;
   return (
@@ -807,7 +881,7 @@ function PlaybookAnswer({
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
                 <button
-                  onClick={() => onOpen(step.id)}
+                  onClick={() => onOpen(step.id, "playbook_step")}
                   className="rounded text-sm font-semibold text-brand underline-offset-2 transition-colors hover:text-brand-ink hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-brand"
                 >
                   {step.name}
@@ -831,7 +905,7 @@ function InventoryAnswer({
   onOpen,
 }: {
   result: SearchResult;
-  onOpen: (id?: string) => void;
+  onOpen: OpenExplorer;
 }) {
   const inv = result.inventory!;
   const holdings = inv.sourceLabels.length
@@ -870,7 +944,7 @@ function InventoryAnswer({
             {inv.highlights.map((h) => (
               <li key={h.id}>
                 <button
-                  onClick={() => onOpen(h.id)}
+                  onClick={() => onOpen(h.id, "inventory_highlight")}
                   className="rounded text-sm font-semibold text-brand underline-offset-2 transition-colors hover:text-brand-ink hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-brand"
                 >
                   {h.name}
@@ -899,16 +973,21 @@ function InventoryAnswer({
 function RelatedPills({
   related,
   onOpen,
+  source,
 }: {
   related: RelatedCapability[];
-  onOpen: (id?: string) => void;
+  onOpen: OpenExplorer;
+  // Which block these pills sit under — the same component renders the AI
+  // answer's "related capabilities" and an article's "capabilities this
+  // underpins", and the two are worth telling apart in the log.
+  source: EventSource;
 }) {
   return (
     <div className="flex flex-wrap gap-2">
       {related.map((r) => (
         <button
           key={r.id}
-          onClick={() => onOpen(r.id)}
+          onClick={() => onOpen(r.id, source)}
           className="inline-flex items-center rounded-full border border-stone-200 bg-white px-3 py-1 text-xs font-medium text-stone-600 transition-colors hover:border-brand hover:text-brand focus:outline-none focus-visible:ring-2 focus-visible:ring-brand"
         >
           {r.name}

@@ -15,11 +15,17 @@ import {
   type Explainer,
   type Readiness,
 } from "@/lib/capabilities";
+import { track } from "@/lib/track";
 
 // Data and every derivation come from @/lib/capabilities, which reads
 // data/matrix.json — the single source of truth. Readiness in particular is
 // derived there rather than here, so the browse UI and the AI answer can never
 // disagree about what a capability requires.
+//
+// Browsing is recorded through @/lib/track. Only genuine selections are — a
+// theme opened, a capability read, an article read — never back-navigation or
+// closing the dialog. The capability this opens on when deep-linked from the AI
+// search is recorded by the caller, not here, so it is not counted twice.
 
 // Focusable-elements selector for the focus trap.
 const FOCUSABLE =
@@ -113,6 +119,7 @@ export default function CapabilitiesExplorer({
   }
 
   function openTheme(id: string) {
+    track("theme_open", { target: id, source: "browse" });
     setThemeId(id);
     setSelected(null);
     setExplainerId(null);
@@ -124,10 +131,22 @@ export default function CapabilitiesExplorer({
     setExplainerId(null);
   }
 
+  /** Selecting a capability card within a theme. */
+  function selectCapability(cell: Cell) {
+    track("capability_view", { target: cell.id, source: "browse" });
+    setSelected(cell);
+  }
+
+  function openExplainer(id: string) {
+    track("explainer_view", { target: id, source: "browse" });
+    setExplainerId(id);
+  }
+
   /** Jump from an article's "capabilities this underpins" into that capability. */
   function openCapability(id: string) {
     const cell = CELL_BY_ID.get(id);
     if (!cell) return;
+    track("capability_view", { target: cell.id, source: "explainer_related" });
     setExplainerId(null);
     setThemeId(cell.theme);
     setSelected(cell);
@@ -241,7 +260,7 @@ export default function CapabilitiesExplorer({
                   {EXPLAINERS.map((e) => (
                     <button
                       key={e.id}
-                      onClick={() => setExplainerId(e.id)}
+                      onClick={() => openExplainer(e.id)}
                       className={`inline-flex items-center rounded-full border border-stone-200 bg-white px-3 py-1.5 text-xs font-medium text-stone-600 ${COLOR_TRANSITION} hover:border-brand hover:text-brand focus:outline-none focus-visible:ring-2 focus-visible:ring-brand`}
                     >
                       {e.title}
@@ -324,7 +343,7 @@ export default function CapabilitiesExplorer({
                       key={cell.id}
                       cell={cell}
                       selected={selected?.id === cell.id}
-                      onSelect={() => setSelected(cell)}
+                      onSelect={() => selectCapability(cell)}
                     />
                   ))}
                 </div>

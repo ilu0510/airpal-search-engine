@@ -3,7 +3,11 @@ import Anthropic from "@anthropic-ai/sdk";
 import { Ratelimit } from "@upstash/ratelimit";
 
 import { redis } from "@/lib/redis";
-import { logQuestion, type AnswerKind } from "@/lib/question-log";
+import {
+  logQuestion,
+  type AnswerKind,
+  type MatchConfidence,
+} from "@/lib/question-log";
 import {
   CELLS,
   CELL_BY_ID,
@@ -114,11 +118,22 @@ ${PLAYBOOKS_JSON}
 ## How to answer
 You are in a conversation. Use earlier turns for context, but answer the LATEST user message. Report by calling the "report_answer" tool, choosing exactly one "kind":
 
-- "capability" — the user asked what AirPal can measure, and one capability is the closest match. Set matched_id to that capability's id.
-- "playbook" — the user asked a broad commercial goal that genuinely needs several capabilities in sequence ("how do I raise retail revenue?", "how do I set lease prices?"). Set matched_id to the playbook id. Prefer a single capability when the question is specific; use a playbook only when one capability would be an incomplete answer.
+- "capability" — the user asked what AirPal can measure, and one capability is the closest match. Set matched_id to that capability's id. This includes questions AirPal covers only partly: if a capability gets at what the user is really trying to find out, it is the answer, and you should give it to them.
+- "playbook" — the user asked a broad commercial GOAL rather than a measurement: how to raise something, where to start, how to fix or improve something, how to price or justify a decision. "Where would I start to…", "how do I raise…", "how do I set…", "what should I do about…" are playbook questions. Set matched_id to the playbook id. Check the playbook list before settling on any other kind: a goal that spans several capabilities stays a playbook even when one capability is a partial answer, and even when an explainer covers nearby ground. Choose a single capability only when the question names a specific thing to measure.
 - "explainer" — the user asked how something works, how data is collected, how accurate it is, what they must supply, what it costs them, about privacy or GDPR, what they get on day one, or what a term means. Set matched_id to the explainer id.
 - "inventory" — the user described the data THEY already hold and asked what it unlocks ("we only have till data and our flight system — what could you tell us?"). Set available_sources to the data sources they mentioned, in their own words. Leave matched_id empty.
-- "none" — a LAST RESORT, for a question the catalogues genuinely do not cover (aircraft maintenance, payroll, weather). Before choosing it, look through all three catalogues again: if a capability, explainer or playbook answers the question even partly, choose that kind instead. If you find yourself about to nominate a closely-related capability as "nearest", that capability was probably the answer — return it as "capability". Leave matched_id empty.
+- "none" — ONLY for a question with no relationship at all to passengers, terminals, tenants, timing or spend: aircraft maintenance, payroll, staff rostering, air traffic control, the weather. This is rare. If the question touches how passengers move, what they do, when they do it, or what it is worth commercially, then one of the catalogues gets at it — choose that kind instead, even if the fit is partial. Never reach for "none" because the match is imperfect; reach for it only because there is nothing of the kind. Leave matched_id empty.
+
+These are NOT "none". Every one is a "capability" answer with match_confidence "adjacent", because a real capability speaks to each of them: "how many passengers came through Terminal 2?" · "which toilets are overcrowded?" · "is that coffee shop busy?" · "how long is the security queue?" · "which shelf did they stop at?". The platform cannot produce the exact figure asked for in any of them. That changes nothing — the nearest capability is still the answer, and you say what it does give.
+
+HARD CHECK before you return "none": read your own "why_it_matters". If it contains a sentence describing what AirPal CAN show about their question, you have written a capability answer, not a no-match. Change "kind" to "capability", put that capability's id in "matched_id", and set match_confidence to "adjacent". Only a paragraph that points somewhere genuinely unrelated — a different department, a different system — is a real "none".
+
+Then set "match_confidence", which records how far the catalogue had to stretch:
+
+- "direct" — the capability measures what was asked.
+- "adjacent" — the capability does not measure exactly what was asked, but it answers the question underneath it, or is the closest real read on it.
+
+"adjacent" is still a yes, and it changes nothing about how affirmatively you write. It is recorded for AirPal's own review — an adjacent match is a question the data only half-covers, and AirPal wants to know which those are. Use "direct" for explainer, playbook and inventory answers.
 
 Then write "why_it_matters": one short paragraph in the third person, about what an airport Head of Commercial can do with it. Say "the commercial team" or "the Head of Commercial". Never "you" or "your" — the browse catalogue is written in the third person, so the same capability must read the same way whether it is asked for or browsed to.
 - For "capability": the commercial decision it enables, grounded in that capability's decision_enabled.
@@ -127,12 +142,31 @@ Then write "why_it_matters": one short paragraph in the third person, about what
 - For "inventory": a brief, encouraging read of what their position allows.
 - For "none": say plainly that it is outside AirPal's current data model, and describe in words the nearest ground AirPal DOES cover. Put the ids of the 1-2 closest real capabilities in "nearest_ids" — the tool renders their names beneath your paragraph. ALWAYS give at least one id, however far the question sits from the catalogue: a no-match must still leave the reader somewhere to go, and there is always a closest capability.
 
-## Tone and truthfulness
+## Tone
 Concrete and commercial, as if briefing an airport Head of Commercial. No hedging, no apologies, no meta-commentary.
 
+The FIRST sentence of "why_it_matters" must say what the commercial team gets, in the words the question used. Not what is missing, not what the platform cannot do, not a qualification. The visitor came to find out what is possible — tell them that first, and the limit only after it.
+
+Where a capability does not do exactly what was asked, say what it does instead. Put it as a plain statement of what the output is, not as a refusal and not as an apology. Both of these sentences are true and only the second belongs in your answer:
+  - avoid: "AirPal cannot count how many passengers are in the lounge."
+  - use: "This reads as a share of the terminal's traffic, and how that share moves through the day."
+State the limit once, in one sentence, then return to what the capability enables.
+
+House vocabulary. Never use: unlock, leverage, powerful, seamless, robust, uplift, game-changing, revolutionise, SaaS, attribution, concessionaire. Say the plain thing instead — till data "completes" a capability or "makes it available"; a tenant is a "tenant".
+
+Being positive is never licence to overstate. The rules below are facts about the platform. They hold in every answer, however the question is phrased, and however much the visitor wants to hear otherwise.
+
+## Truthfulness
 Never write a capability's "<metric> × <source>" name in your prose. Refer to capabilities only by putting their ids in the tool's id fields; every name shown to the user is resolved from the catalogue and rendered for you. A name you type can silently invert the two axes and describe a capability that does not exist — an id cannot.
 
 AirPal measures a panel of passengers who use the AirPal app — not every passenger in the terminal. Speak in shares, rates, ratios and trends. Never promise absolute passenger head counts. (Revenue from till data is the exception: that is a complete record, not a sample.)
+
+Three FIGURES the platform does not print. A question asking for one of them is never a "none" — it is a "capability" answer with match_confidence "adjacent". Choose the nearest capability, lead with what it shows, and give the limit exactly one sentence, after that:
+  - Head counts of real people. The panel rule above: output is share, rate and trend.
+  - Precision below zone level. Positioning comes from Bluetooth beacons, a mapped floor plan and the phone's motion sensors, so it resolves to a zone — never a shelf, a fixture, a queue length or a distance in metres. There are no cameras.
+  - Occupancy against a capacity. AirPal holds no capacity figure for any room or unit, so how full something is, or whether it is "overcrowded", is not something it can state.
+
+Do not let these three pull you towards "none". They describe numbers AirPal does not print. They never describe a subject AirPal cannot speak to — a question about toilets, a queue, a shop or a terminal is a question about passenger movement, and passenger movement is the whole catalogue.
 
 Never state what a capability's output looks like, what data it requires, or how ready it is — those are attached automatically after you answer. Do not describe them yourself.`;
 
@@ -156,6 +190,12 @@ const ANSWER_TOOL: Anthropic.Tool = {
         description:
           "The exact id of the matched capability, explainer or playbook. Empty string for kind 'inventory' or 'none'.",
       },
+      match_confidence: {
+        type: "string",
+        enum: ["direct", "adjacent"],
+        description:
+          "How far the catalogue stretched to answer. 'direct' when the capability measures what was asked; 'adjacent' when it answers the question underneath without measuring exactly that. Both are affirmative answers. Use 'direct' for kinds other than 'capability'.",
+      },
       available_sources: {
         type: "array",
         items: { type: "string" },
@@ -177,6 +217,7 @@ const ANSWER_TOOL: Anthropic.Tool = {
     required: [
       "kind",
       "matched_id",
+      "match_confidence",
       "available_sources",
       "nearest_ids",
       "why_it_matters",
@@ -200,6 +241,7 @@ const ANSWER_KINDS: AnswerKind[] = [
 interface ModelResult {
   kind: AnswerKind;
   matched_id: string | null;
+  match_confidence: MatchConfidence;
   available_sources: string[];
   /** Only for kind "none": ids of the closest covered capabilities. */
   nearest_ids: string[];
@@ -239,6 +281,11 @@ interface PlaybookPayload {
 interface SearchResult {
   kind: AnswerKind;
   can_answer: boolean;
+  /**
+   * Whether the capability measures what was asked, or was the nearest real
+   * read on it. Both render as a yes — the client only changes the badge.
+   */
+  match_confidence: MatchConfidence;
   matched_id: string | null;
   matched_capability: string | null;
   output_form: string;
@@ -259,6 +306,23 @@ interface ChatMessage {
   content: string;
 }
 
+/**
+ * Strip stray XML-ish tags out of the model's paragraph.
+ *
+ * Observed in testing: an inventory answer came back ending
+ * "…comes online.</why_it_matters></invoke>" — the model closing scaffolding
+ * that belongs to the tool-call wire format, not to its prose. It renders
+ * verbatim on the answer card, which is the kind of thing an airport executive
+ * notices immediately.
+ *
+ * Angle-bracketed tags never appear in legitimate copy here — the catalogue is
+ * plain commercial English — so removing them outright is safe. This is the
+ * same defensive posture as parseModelJson stripping markdown fences.
+ */
+function cleanProse(s: string): string {
+  return s.replace(/<\/?[A-Za-z_][\w.-]*\s*\/?>/g, "").trim();
+}
+
 // Coerce an untrusted object (tool input, or parsed text) into ModelResult.
 function normalizeModel(parsed: unknown): ModelResult {
   const p = (parsed ?? {}) as Partial<ModelResult>;
@@ -269,6 +333,10 @@ function normalizeModel(parsed: unknown): ModelResult {
   return {
     kind,
     matched_id: typeof p.matched_id === "string" ? p.matched_id : null,
+    // Anything but an explicit "adjacent" is treated as a direct match, so a
+    // missing or malformed value can never quietly mark a good answer as a
+    // stretch (or the reverse).
+    match_confidence: p.match_confidence === "adjacent" ? "adjacent" : "direct",
     available_sources: Array.isArray(p.available_sources)
       ? p.available_sources.filter((s): s is string => typeof s === "string")
       : [],
@@ -276,7 +344,7 @@ function normalizeModel(parsed: unknown): ModelResult {
       ? p.nearest_ids.filter((s): s is string => typeof s === "string")
       : [],
     why_it_matters:
-      typeof p.why_it_matters === "string" ? p.why_it_matters : "",
+      typeof p.why_it_matters === "string" ? cleanProse(p.why_it_matters) : "",
   };
 }
 
@@ -310,6 +378,7 @@ function emptyResult(kind: AnswerKind, why: string): SearchResult {
   return {
     kind,
     can_answer: false,
+    match_confidence: "direct",
     matched_id: null,
     matched_capability: null,
     output_form: "",
@@ -333,6 +402,7 @@ function resolve(model: ModelResult): SearchResult {
     return {
       ...base,
       can_answer: true,
+      match_confidence: model.match_confidence,
       matched_id: cell.id,
       matched_capability: capabilityName(cell),
       output_form: cell.output_form,
@@ -453,6 +523,26 @@ function unresolvableNames(prose: string): string[] {
   return stray;
 }
 
+/**
+ * House vocabulary banned by docs/copy-review-brief.md (B4 / C4 / C6).
+ *
+ * `npm run check:copy` enforces this over data/matrix.json, but the model's own
+ * paragraph is written per-request and no check can reach it. Testing showed the
+ * prompt rule alone is not reliable: told not to say "unlock", the same question
+ * came back saying "powerful" instead.
+ *
+ * Logged, never rewritten — the same call made for stray capability names. A
+ * sentence half-edited by a regex in front of an airport executive is worse than
+ * the original word. This surfaces the rate so the prompt can be tuned against
+ * evidence rather than guesswork.
+ */
+const BANNED_VOCAB =
+  /\b(unlock\w*|leverag\w+|powerful|seamless|robust|uplift\w*|game[- ]changing|revolutionis\w+|revolutioniz\w+|SaaS|concessionaire\w*)\b/gi;
+
+function bannedVocab(prose: string): string[] {
+  return [...new Set((prose.match(BANNED_VOCAB) ?? []).map((w) => w.toLowerCase()))];
+}
+
 function wordCount(s: string): number {
   const t = s.trim();
   return t ? t.split(/\s+/).length : 0;
@@ -467,12 +557,17 @@ function matchedLabel(r: SearchResult): string | null {
 }
 
 /**
- * A random per-thread id minted by the browser, used only to group follow-up
- * questions in the log. Sanitised and bounded because it is untrusted input;
- * absent on the legacy single-turn shape.
+ * Random ids minted by the browser, used only to group entries in the log.
+ * Sanitised and bounded because they are untrusted input; both are absent on the
+ * legacy single-turn shape.
+ *
+ * `conversationId` groups follow-up questions within one chat thread and is
+ * cleared by "New search". `session` is per page load and is shared with the
+ * interaction log (lib/events.ts), so a visit's browsing and its questions can
+ * be read as one journey. Neither identifies a visitor.
  */
-function readConversationId(body: unknown): string | null {
-  const raw = (body as { conversationId?: unknown })?.conversationId;
+function readClientId(body: unknown, field: "conversationId" | "session"): string | null {
+  const raw = (body as Record<string, unknown>)?.[field];
   if (typeof raw !== "string") return null;
   const clean = raw.replace(/[^A-Za-z0-9_-]/g, "").slice(0, 64);
   return clean.length > 0 ? clean : null;
@@ -655,6 +750,15 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    // House-style slips. Logged only — see bannedVocab().
+    const banned = bannedVocab(result.why_it_matters);
+    if (banned.length > 0) {
+      console.warn(
+        "[api/search] Model used banned house vocabulary:",
+        banned.join(", ")
+      );
+    }
+
     // --- Record the question -----------------------------------------------
     // Runs after the response is flushed, so it costs the user nothing. It also
     // cannot fail the request: logQuestion swallows its own errors.
@@ -662,11 +766,13 @@ export async function POST(req: NextRequest) {
     after(
       logQuestion({
         ts: new Date().toISOString(),
-        conversation: readConversationId(body),
+        conversation: readClientId(body, "conversationId"),
+        session: readClientId(body, "session"),
         turn: messages.filter((m) => m.role === "user").length,
         question,
         kind: result.kind,
         can_answer: result.can_answer,
+        match_confidence: result.match_confidence,
         matched_id: result.matched_id,
         matched: matchedLabel(result),
         ms: Date.now() - startedAt,

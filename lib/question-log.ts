@@ -17,6 +17,9 @@
  * exactly that), and logging the identity of a prospect browsing a public URL
  * would contradict it. `conversation` is a random id the browser mints per
  * thread — it groups follow-ups together and means nothing outside this log.
+ * `session` is the same idea one level up: a random id minted per page load,
+ * never stored on the visitor's device, shared with `lib/events.ts` so a visit's
+ * browsing and its questions can be read as one journey.
  *
  * This module is server-only. Nothing under `app/` may import it from a client
  * component; the API routes are its only consumers.
@@ -30,6 +33,17 @@ export type AnswerKind =
   | "playbook"
   | "inventory"
   | "none";
+
+/**
+ * Whether the matched capability measures what was actually asked.
+ *
+ * The agent is deliberately generous: a question the catalogue only half-covers
+ * still resolves to the nearest real capability rather than a refusal. That is
+ * right for a pre-sales tool, but it would otherwise erase the signal this log
+ * exists for — `can_answer: false` used to be the list of gaps in the data, and
+ * a generous agent drives it towards zero. "adjacent" is where that signal moved.
+ */
+export type MatchConfidence = "direct" | "adjacent";
 
 /** Newest-first list of logged questions. */
 const KEY = "airpal:questions";
@@ -53,12 +67,25 @@ export interface QuestionLogEntry {
   ts: string;
   /** Random per-thread id from the browser, or null for a legacy single-turn call. */
   conversation: string | null;
+  /**
+   * Random per-page-load id, shared with the interaction log in `lib/events.ts`.
+   * Joins what a visit browsed to what it then asked. Null on calls that predate
+   * the field, and on the legacy single-turn shape.
+   */
+  session: string | null;
   /** 1-based position of this question within its conversation. */
   turn: number;
   /** The question as typed, truncated to MAX_QUESTION_CHARS. */
   question: string;
   kind: AnswerKind;
   can_answer: boolean;
+  /**
+   * "adjacent" means the catalogue was stretched to answer this — the
+   * capability addresses the question underneath, not the question as asked.
+   * Read these the way you used to read the unanswered ones: each is a question
+   * the data only half-covers, and so a candidate for the roadmap.
+   */
+  match_confidence: MatchConfidence;
   matched_id: string | null;
   /** Human-readable match — capability name, or explainer/playbook title. */
   matched: string | null;
@@ -115,10 +142,14 @@ function coerce(raw: unknown): QuestionLogEntry | null {
   return {
     ts: e.ts,
     conversation: typeof e.conversation === "string" ? e.conversation : null,
+    session: typeof e.session === "string" ? e.session : null,
     turn: typeof e.turn === "number" ? e.turn : 1,
     question: e.question,
     kind: (e.kind ?? "none") as AnswerKind,
     can_answer: e.can_answer === true,
+    // Entries written before the field existed read as "direct" — they predate
+    // the generous-matching change, so nothing was stretched to produce them.
+    match_confidence: e.match_confidence === "adjacent" ? "adjacent" : "direct",
     matched_id: typeof e.matched_id === "string" ? e.matched_id : null,
     matched: typeof e.matched === "string" ? e.matched : null,
     ms: typeof e.ms === "number" ? e.ms : 0,

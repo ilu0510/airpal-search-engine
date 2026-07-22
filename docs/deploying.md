@@ -201,9 +201,59 @@ Upstash is unset, logging is silently skipped — the same fail-open behaviour a
 rate limiting.
 
 **Privacy:** no IP address and no visitor identifier is stored. `conversation` is
-a random id the browser mints per thread purely to group follow-ups; it means
-nothing outside the log. Keep it that way — this tool is pitched to airports on a
-privacy story.
+a random id the browser mints per thread purely to group follow-ups, and
+`session` is the same idea per page load, shared with the interaction log below.
+Neither means anything outside the logs. Keep it that way — this tool is pitched
+to airports on a privacy story.
+
+## The interaction log
+
+The question log covers the AI search. This one covers the **other half of the
+product**: the free-explore catalogue. That half used to be invisible — it reads
+`data/matrix.json` in a client component, so browsing made no network request and
+left no trace, not even in Vercel's access logs.
+
+What is recorded: the catalogue being opened, a value area opened, a capability
+read, an article read — and **which surface sent them there** (browsing, the AI
+answer's primary match, a related pill, a playbook step, a data-inventory
+highlight). What is deliberately *not* recorded: back-navigation, closing the
+dialog, and worked-example expansions.
+
+Same Upstash database (key `airpal:events`, newest first, capped at 20,000
+entries), same admin key. Read it in the **Interactions** tab at `/admin`, or:
+
+```bash
+curl -H "Authorization: Bearer $QUESTIONS_ADMIN_KEY" \
+  "https://data-analytics.airpal.co.uk/api/events?limit=2000"
+
+# or a spreadsheet
+curl -o interactions.csv \
+  "https://data-analytics.airpal.co.uk/api/events?format=csv&key=$QUESTIONS_ADMIN_KEY"
+```
+
+**The numbers that matter** are which value areas people open — that is a
+prospect self-identifying their problem, unprompted — and the "how they got to a
+capability" panel, which is the only evidence for whether the related-pill pivot
+in `CLAUDE.md` §3a actually happens.
+
+Three things to know before you touch it:
+
+1. **`POST /api/events` is public.** It has to be — the browser calls it. So it
+   is rate limited (60/min/IP, vs 10 for `/api/search`) and, more importantly,
+   **the client only ever sends an id; the server resolves the label.** An event
+   whose target isn't in `matrix.json` is dropped rather than stored. Don't
+   "simplify" this by letting the client post a display name.
+2. **Events are batched**, flushed every 4 seconds and on the way out via
+   `sendBeacon`. That is not premature optimisation: the free tier's command
+   budget is shared with the rate limiter and the question log, and one write per
+   click would put all three at risk. One flush is two Redis commands however
+   many events it carries.
+3. **`session` joins the two logs.** Click a session chip in the raw feed to pin
+   it to one visit, then look for the same id in the question log. It is minted
+   per page load and held in memory only — never a cookie, never `localStorage`,
+   so nothing is stored on the visitor's device and a refresh starts a new one.
+   That is what keeps this clear of cookie-consent obligations; if you ever
+   persist it, that stops being true.
 
 ## Model
 
