@@ -59,12 +59,20 @@ const FLOWERY = [
 ];
 
 // A1 — absolute passenger/visitor head counts. AirPal measures a panel of app
-// users, so a raw count of people misstates what the platform can produce.
+// users, so a raw count of people misstates what the platform can produce. This
+// is the rule that protects the panel constraint, which is the tool's central
+// honesty claim.
 //
 // The lookbehind excludes a number that closes a range: "gates 30-40 passengers"
 // names a gate, not a head count, and matched here before it was added.
+//
+// The {0,2} allows words between the number and the noun. Without it the rule
+// required the noun to follow the digits immediately, so "8,000 visitors" was
+// caught but "8,000 daily visitors" was not — and the second form is what the
+// corpus actually contained. The rule reported zero violations while a
+// fabricated head count sat in a worked example on the live site.
 const HEADCOUNT =
-  /(?<![-–\d])\b\d{2,}(?:,\d{3})*\s+(?:passengers|visitors|people|travellers)\b/i;
+  /(?<![-–\d])\b\d{2,}(?:,\d{3})*\s+(?:[a-z][a-z-]*\s+){0,2}(?:passengers?|visitors?|people|travellers?)\b/i;
 
 for (const c of cells) {
   const fields = [

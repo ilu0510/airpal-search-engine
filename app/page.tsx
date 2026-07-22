@@ -701,16 +701,41 @@ function CapabilityAnswer({
         {result.readiness && <ReadinessBadge readiness={result.readiness} />}
       </div>
 
+      {/* 1. The short answer. A direct match says yes outright; an adjacent one
+          never says yes or no — it goes straight to how the reader would get at
+          what they asked. Either way the description of the output comes from
+          the catalogue, so it reads the same here as it does when browsed to. */}
       {result.output_form && (
-        <InfoBlock label="What the output looks like">
-          <p className="text-sm leading-relaxed text-stone-700">
+        <InfoBlock label="The short answer">
+          <p className="text-sm font-medium leading-relaxed text-brand-ink">
+            {result.match_confidence === "adjacent"
+              ? "You can get at this by reading:"
+              : "Yes — you can get this data."}
+          </p>
+          <p className="mt-1.5 text-sm leading-relaxed text-stone-700">
             {result.output_form}
           </p>
         </InfoBlock>
       )}
 
+      {/* 2. Why it matters — the model's paragraph, unchanged. */}
+      {result.why_it_matters && (
+        <InfoBlock
+          label={
+            result.match_confidence === "adjacent"
+              ? "Why this data matters"
+              : "Why this matters"
+          }
+        >
+          <p className="text-sm leading-relaxed text-stone-700">
+            {result.why_it_matters}
+          </p>
+        </InfoBlock>
+      )}
+
+      {/* 3. What it would take. */}
       {result.data_needed.length > 0 && (
-        <InfoBlock label={"Data you’d need to collect"}>
+        <InfoBlock label="What data you need to collect">
           <ul className="flex flex-col gap-2">
             {result.data_needed.map((item, i) => (
               <li
@@ -725,14 +750,7 @@ function CapabilityAnswer({
         </InfoBlock>
       )}
 
-      {result.why_it_matters && (
-        <InfoBlock label="Why this matters">
-          <p className="text-sm leading-relaxed text-stone-700">
-            {result.why_it_matters}
-          </p>
-        </InfoBlock>
-      )}
-
+      {/* 4. Examples, open. */}
       {result.examples?.length > 0 && (
         <InfoBlock label="Examples">
           <WorkedExamples examples={result.examples} />
@@ -754,35 +772,20 @@ function CapabilityAnswer({
 
 /**
  * The most persuasive copy in the catalogue — and the longest, at roughly 800
- * characters for the pair. Behind a disclosure so the answer card stays
- * scannable, matching how the explorer presents them.
+ * characters for the pair. Shown open, so the proof is read rather than clicked.
  *
- * The scenarios carry invented figures to make them concrete, so the caveat sits
- * inside the disclosure, immediately above them: a prospect reads it in the same
- * breath as the numbers and cannot mistake a vignette for a measurement of their
- * own estate (CLAUDE.md §5).
+ * These scenarios carry invented figures to make them concrete. CLAUDE.md §5
+ * forbids a fabricated number reaching a prospect unmarked, so the caveat sits
+ * directly above them and is read in the same breath. That placement is the part
+ * that matters; the disclosure that used to wrap them only ever controlled
+ * length. An unlabelled figure in front of an airport executive is the single
+ * worst failure mode this tool has — it invites them to believe you measured
+ * their estate.
  */
 function WorkedExamples({ examples }: { examples: string[] }) {
   return (
-    <details className="group/ex">
-      <summary className="inline-flex cursor-pointer list-none items-center gap-1.5 rounded text-sm font-medium text-brand transition-colors hover:text-brand-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand">
-        <svg
-          width="14"
-          height="14"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="2"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          aria-hidden="true"
-          className="transition-transform group-open/ex:rotate-90"
-        >
-          <polyline points="9 18 15 12 9 6" />
-        </svg>
-        See {examples.length === 2 ? "two" : examples.length} worked examples
-      </summary>
-      <p className="mt-3 text-xs italic text-stone-400">
+    <div>
+      <p className="text-xs italic text-stone-400">
         Illustrative scenarios. The figures are made up to show the shape of the
         insight — they are not measurements from your airport.
       </p>
@@ -796,7 +799,7 @@ function WorkedExamples({ examples }: { examples: string[] }) {
           </li>
         ))}
       </ol>
-    </details>
+    </div>
   );
 }
 

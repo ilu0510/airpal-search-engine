@@ -98,7 +98,7 @@
         "id": "feed",
         "name": "Needs a data feed",
         "short": "You or your tenants supply data",
-        "detail": "Needs data the airport or its concessionaires hold — till data from shops, or security throughput figures. This is the one input AirPal cannot bring on its own."
+        "detail": "Needs data the airport or its tenants hold — till data from shops, or security throughput figures. This is the one input AirPal cannot bring on its own."
       }
     ],
     "dependency_requirements": {
@@ -134,7 +134,7 @@
       "Navigation feature": "Requests for directions in the app, and whether the passenger arrived.",
       "Commerce features": "Taps on menus, listings and ordering links in the app.",
       "Active/passive engagement classification logic": "A rule for telling an actively engaged passenger from one who simply has the app open.",
-      "POS data integration (requires concessionaire cooperation)": "Till data from your shops and food outlets. This needs each concessionaire's agreement, and is usually the longest lead time in the programme.",
+      "POS data integration (requires concessionaire cooperation)": "Till data from your shops and food outlets. This needs each tenant's agreement, and is usually the longest lead time in the programme.",
       "Security throughput data feed": "Queue times and processing rates from your security operation."
     }
   },
@@ -148,7 +148,7 @@
       "output_form": "A stacked bar chart — one bar per commercial zone, split by departing flight — showing each flight's share of that zone's traffic.",
       "decision_enabled": "The Head of Commercial assesses how dependent each zone's traffic is on specific flight types or routes. Zones reliant on one or two flights are commercially fragile — informs lease pricing, staffing to the flight mix, and contingency planning for schedule changes.",
       "examples": [
-        "A retail zone near gates 20-30 shows 70% of its footfall comes from three daily long-haul flights to the Gulf. The commercial team realises this zone's entire revenue base depends on those routes. When the airline announces a schedule reduction from three to two flights, the team can model the footfall loss before it happens and renegotiate the concessionaire's MAG accordingly.",
+        "A retail zone near gates 20-30 shows 70% of its footfall comes from three daily long-haul flights to the Gulf. The commercial team realises this zone's entire revenue base depends on those routes. When the airline announces a schedule reduction from three to two flights, the team can model the footfall loss before it happens and renegotiate the tenant's MAG accordingly.",
         "A zone that appears consistently busy actually draws traffic from completely different flight types at different times of day, i.e. morning traffic is 80% short-haul business, afternoon traffic is 90% long-haul leisure. The zone's tenant sells luxury goods that only the afternoon audience buys. The morning footfall is commercially meaningless for that tenant, but a flat footfall number would never reveal this."
       ],
       "dependencies": [
@@ -184,7 +184,7 @@
       "output_form": "A ranked table of commercial zones showing capture rate (transactions per hundred passers-by) and revenue per exposed passenger.",
       "decision_enabled": "Identifies underperforming tenants (high footfall, low conversion), sets lease pricing on demonstrated revenue productivity, and calculates realistic MAG levels for new concessions.",
       "examples": [
-        "Zone A has 8,000 daily visitors and generates a known daily revenue figure. Zone B has 3,000 daily visitors but generates higher revenue per visitor. Zone B's location is more commercially productive despite lower traffic. The commercial team uses this to justify higher lease rates for Zone B locations and to investigate why Zone A's conversion is poor despite high footfall.",
+        "Zone A takes a large share of terminal traffic but converts a small fraction of it into sales. Zone B sees far less traffic and converts a much higher share, earning more per passenger who walks past. Zone B is the more productive location. The commercial team uses this to justify higher lease rates there, and to ask why Zone A converts so poorly.",
         "A zone shows strong revenue-per-visitor numbers overall, but when time-windowed, the morning produces nearly all the revenue while the afternoon produces almost none, despite similar footfall. The morning audience is long-haul leisure passengers who buy; the afternoon is short-haul commuters who don't. The overall conversion rate masks a severe afternoon underperformance that staffing and merchandising changes could address."
       ],
       "dependencies": [
@@ -235,7 +235,7 @@
       "output_form": "A before-and-after bar chart of each zone's share of traffic, with challenge-attributed and organic visitors as separate series.",
       "decision_enabled": "Quantifies the incremental footfall gamification delivers to each zone — the primary proof-of-value metric for sponsored challenges and AirPal's SaaS subscription.",
       "examples": [
-        "A challenge ending in the duty-free zone is deployed for two weeks. Zone footfall during challenge weeks is 18% higher than the two weeks prior. Of the additional visitors, 70% are directly attributed to challenge completion (they followed the challenge route). The commercial team can present the concessionaire with a precise incremental footfall number driven by AirPal.",
+        "A challenge ending in the duty-free zone is deployed for two weeks. Zone footfall during challenge weeks is 18% higher than the two weeks prior. Of the additional visitors, 70% are directly attributed to challenge completion (they followed the challenge route). The commercial team can present the tenant with a precise incremental footfall number driven by AirPal.",
         "A challenge ending in a quiet retail zone increases footfall by 40% - but the zone's conversion rate drops. Investigation reveals the challenge attracted passengers who were just completing the game, not shopping. They entered the zone, completed the challenge, and left. Footfall increased but commercially productive footfall didn't. This is critical feedback for challenge design - challenges need to end in a way that transitions the passenger from gaming mode to browsing mode, not just deliver a body to a location."
       ],
       "dependencies": [
@@ -270,7 +270,7 @@
       "decision_enabled": "Measures conversion from digital browsing to physical visit (online-to-offline attribution), quantifying the commerce layer as a demand-generation channel.",
       "examples": [
         "Two in five passengers who browse a restaurant's menu in the app go on to visit the food court zone. That 40% digital-to-physical conversion rate shows the restaurant's AirPal listing brings real foot traffic. AirPal can price the commerce layer on demonstrated demand generation.",
-        "A duty-free store's listing gets high browse rates but low physical visit conversion - only 10%. Investigation reveals the listing shows prices that passengers perceive as uncompetitive (they checked online prices while browsing). The digital commerce feature is actually deterring visits because it enables price comparison. The concessionaire needs to either improve pricing or change the listing to emphasise exclusivity, limited editions, or experience rather than price."
+        "A duty-free store's listing gets high browse rates but low physical visit conversion - only 10%. Investigation reveals the listing shows prices that passengers perceive as uncompetitive (they checked online prices while browsing). The digital commerce feature is actually deterring visits because it enables price comparison. The tenant needs to either improve pricing or change the listing to emphasise exclusivity, limited editions, or experience rather than price."
       ],
       "dependencies": [
         "Commerce features",
@@ -494,7 +494,7 @@
       "output_form": "A matching table pairing search category with subsequent purchase category, showing the share of searches followed by a related transaction.",
       "decision_enabled": "Gives each search query a quantifiable revenue value (foundation for pricing AirPal's commerce feature) and reveals unmet demand (searches with zero matching purchases).",
       "examples": [
-        "Passengers who searched for \"whisky\" purchased from the spirits section at 8x the rate of non-searchers. At a known average transaction value, each \"whisky\" search in AirPal is worth a calculable euro amount to the duty-free concessionaire. AirPal can now price its search-driven traffic based on demonstrated revenue conversion, not theoretical footfall.",
+        "Passengers who searched for \"whisky\" purchased from the spirits section at 8x the rate of non-searchers. At a known average transaction value, each \"whisky\" search in AirPal is worth a calculable euro amount to the duty-free tenant. AirPal can now price its search-driven traffic based on demonstrated revenue conversion, not theoretical footfall.",
         "Passengers search for \"healthy food\" at high rates but purchase rates at F&B outlets are no higher than non-searchers. Investigation reveals the terminal's F&B options don't include anything passengers consider \"healthy\" - they search, don't find what they want, and either eat something else reluctantly or don't eat at all. The search data reveals unmet demand that POS data alone would never show - people didn't buy because what they wanted doesn't exist, not because they didn't want to buy."
       ],
       "dependencies": [
@@ -564,8 +564,8 @@
       "output_form": "A comparison of transaction rate and average basket for challenge completers against a matched organic group, with the uplift stated as a percentage.",
       "decision_enabled": "The ultimate ROI metric for gamification and sponsored challenges; sponsored-challenge pricing grounded in demonstrated revenue uplift.",
       "examples": [
-        "Passengers who completed a challenge ending in the duty-free zone spent an average measurable amount within 30 minutes. Non-challenge visitors to the same zone in the same time window spent less. The difference, multiplied by challenge completions per day, gives the daily revenue uplift directly attributable to that challenge. The concessionaire who sponsored the challenge can see exact ROI.",
-        "A challenge drives footfall and dwell to a retail zone, but POS data shows no spending uplift - challenge completers spend the same as organic visitors. The challenge successfully delivered engaged visitors but the retail offer didn't convert them. This isn't a failure of gamification; it's a failure of the retail experience. The challenge did its job (delivered an audience); the store didn't do its job (convert them). This distinction matters enormously - it protects AirPal from being blamed for a concessionaire's conversion problem."
+        "Passengers who completed a challenge ending in the duty-free zone spent an average measurable amount within 30 minutes. Non-challenge visitors to the same zone in the same time window spent less. The difference, multiplied by challenge completions per day, gives the daily revenue uplift directly attributable to that challenge. The tenant who sponsored the challenge can see exact ROI.",
+        "A challenge drives footfall and dwell to a retail zone, but POS data shows no spending uplift - challenge completers spend the same as organic visitors. The challenge successfully delivered engaged visitors but the retail offer didn't convert them. This isn't a failure of gamification; it's a failure of the retail experience. The challenge did its job (delivered an audience); the store didn't do its job (convert them). This distinction matters enormously - it protects AirPal from being blamed for a tenant's conversion problem."
       ],
       "dependencies": [
         "Challenge system",
@@ -787,10 +787,10 @@
       "theme": "digital_commerce",
       "what_it_is": "Tests whether passengers who used navigation to reach a commercial destination spent more than those who found it on their own.",
       "output_form": "A comparison of transaction rate and average basket for navigation-assisted arrivals against unassisted arrivals at the same outlet.",
-      "decision_enabled": "Shows whether wayfinding delivers commercially ready passengers; a possible argument for concessionaires to invest in their AirPal listings (navigated-to = higher basket).",
+      "decision_enabled": "Shows whether wayfinding delivers commercially ready passengers; a possible argument for tenants to invest in their AirPal listings (navigated-to = higher basket).",
       "examples": [
         "Navigation-assisted visitors to the food court spend roughly the same as organic visitors. The navigation feature delivers commercially equivalent passengers - they were going to eat anyway, and wayfinding just got them there faster. The product works as intended without degrading commercial quality.",
-        "Navigation-assisted visitors to a specific store spend MORE per transaction than organic visitors. The navigation removed the browsing and comparison phase - the passenger went directly to that store, already committed. They spent more per visit because they weren't comparison shopping. Navigation creates committed buyers, not browsers. This is a powerful argument for concessionaires to invest in their AirPal listings - being the navigated-to destination means higher basket sizes."
+        "Navigation-assisted visitors to a specific store spend MORE per transaction than organic visitors. The navigation removed the browsing and comparison phase - the passenger went directly to that store, already committed. They spent more per visit because they weren't comparison shopping. Navigation creates committed buyers, not browsers. This is a powerful argument for tenants to invest in their AirPal listings - being the navigated-to destination means higher basket sizes."
       ],
       "dependencies": [
         "Navigation feature",
@@ -911,7 +911,7 @@
       "decision_enabled": "A compelling presentation visual for investor decks and airport prospect pitches; can reveal challenges cannibalising a nearby zone's dwell.",
       "examples": [
         "Before challenge deployment, the dwell heatmap shows intense dwell at gate holdrooms and minimal dwell in a secondary retail zone. After deployment, the secondary zone lights up with new dwell activity from challenge participants. The visual tells the story: AirPal moved passenger engagement from gate-sitting to commercial-zone-browsing.",
-        "The dwell heatmap after challenge deployment shows increased dwell in the challenge destination zone - but also decreased dwell in a nearby zone. The challenge didn't create net new dwell; it redistributed existing dwell. Passengers who would have browsed Zone A are now going to Zone B instead. If Zone A's concessionaire is paying for that traffic, AirPal needs to ensure challenges don't cannibalise one client's dwell to benefit another."
+        "The dwell heatmap after challenge deployment shows increased dwell in the challenge destination zone - but also decreased dwell in a nearby zone. The challenge didn't create net new dwell; it redistributed existing dwell. Passengers who would have browsed Zone A are now going to Zone B instead. If Zone A's tenant is paying for that traffic, AirPal needs to ensure challenges don't cannibalise one client's dwell to benefit another."
       ],
       "dependencies": [
         "Challenge system",
@@ -976,7 +976,7 @@
       "theme": "digital_commerce",
       "what_it_is": "Shows which flight types engage with commerce features (browsing menus, viewing listings, tapping ordering links) and what categories they browse.",
       "output_form": "A table per flight type showing commerce engagement rate and the mix of categories browsed.",
-      "decision_enabled": "Identifies which segments are receptive to digital commerce and what they want; informs concessionaire content strategy and reveals latent demand by route.",
+      "decision_enabled": "Identifies which segments are receptive to digital commerce and what they want; informs tenant content strategy and reveals latent demand by route.",
       "examples": [
         "Passengers on long-haul flights browse duty-free and luxury listings heavily starting 90 minutes before departure. Domestic passengers almost exclusively browse F&B. The commerce feature's content strategy should prioritise duty-free listings with rich imagery for long-haul windows and F&B menus with quick-order options for domestic windows.",
         "Passengers on flights to a specific country browse \"electronics\" at high rates but the terminal has no electronics retailer. The commerce data reveals latent demand segmented by route - a specific passenger population wants a product category that doesn't exist. The commercial team can recruit an electronics concession and project its revenue based on the volume of search/browse demand from that route, segmented by flight frequency and passenger load."
@@ -1015,7 +1015,7 @@
       "decision_enabled": "Directly measures the commerce referral conversion rate that underpins AirPal's referral-commission revenue model; essential for pricing the commerce layer.",
       "examples": [
         "One in five passengers who browse a restaurant's menu in the app goes on to buy from it. At a known average basket size, that 20% conversion rate gives every menu browse a calculable value. AirPal can price its referral commission against demonstrated conversion.",
-        "A store's commerce listing gets high browse rates and decent visit rates, but POS shows the purchases are for different products than what the listing highlighted. The listing promoted premium items, but visitors bought lower-priced accessories. The digital engagement drove physical visits successfully, but the in-store experience redirected spending away from the promoted products. The concessionaire's listing strategy and in-store merchandising are misaligned - the listing creates expectations that the store experience doesn't fulfil."
+        "A store's commerce listing gets high browse rates and decent visit rates, but POS shows the purchases are for different products than what the listing highlighted. The listing promoted premium items, but visitors bought lower-priced accessories. The digital engagement drove physical visits successfully, but the in-store experience redirected spending away from the promoted products. The tenant's listing strategy and in-store merchandising are misaligned - the listing creates expectations that the store experience doesn't fulfil."
       ],
       "dependencies": [
         "Commerce features",
@@ -1170,7 +1170,7 @@
       "decision_enabled": "Reveals whether commerce interactions create purposeful direct navigation or comparison-shopping detours; informs whether to show a 'navigate now' prompt after a browse.",
       "examples": [
         "70% of passengers who browsed a restaurant listing walk directly there within 10 minutes. The commerce feature functions as a conversion tool - digital browse leads to immediate physical visit with purposeful routing. The 30% who don't visit may have been deterred by something in the listing or found an alternative.",
-        "Passengers who browsed a store listing and then walked to the zone took an unexpected route - not the direct path but a longer route through a competing retail area. They browsed the competitor on the way. The commerce interaction created intent but also triggered comparison shopping behaviour. The concessionaire might prefer that AirPal's navigation prompts offer the direct route immediately after a browse to prevent competitive interception."
+        "Passengers who browsed a store listing and then walked to the zone took an unexpected route - not the direct path but a longer route through a competing retail area. They browsed the competitor on the way. The commerce interaction created intent but also triggered comparison shopping behaviour. The tenant might prefer that AirPal's navigation prompts offer the direct route immediately after a browse to prevent competitive interception."
       ],
       "dependencies": [
         "Commerce features",
@@ -1240,7 +1240,7 @@
       "decision_enabled": "If active passengers spend more, every passive-to-active conversion has a measurable revenue value — AirPal's core ROI number. Strongest for retail/duty-free, weaker for basic F&B.",
       "examples": [
         "Active passengers spend a measurably higher amount per zone visit than passive passengers. The spending gap, multiplied by the number of passengers AirPal converts from passive to active daily, gives the daily revenue uplift attributable to engagement. This is AirPal's core ROI number - the euro value of making passengers engage rather than sit passively.",
-        "Active passengers spend more overall, but the gap varies dramatically by zone. In the food court, active and passive passengers spend similarly (everyone eats regardless of engagement state). In retail zones, active passengers spend 4x more. In duty-free, the gap is even larger. The engagement premium is category-dependent - gamification drives discretionary spending but doesn't meaningfully change necessity spending. AirPal's value proposition is strongest for retail and duty-free concessionaires, less so for basic F&B."
+        "Active passengers spend more overall, but the gap varies dramatically by zone. In the food court, active and passive passengers spend similarly (everyone eats regardless of engagement state). In retail zones, active passengers spend 4x more. In duty-free, the gap is even larger. The engagement premium is category-dependent - gamification drives discretionary spending but doesn't meaningfully change necessity spending. AirPal's value proposition is strongest for retail and duty-free tenants, less so for basic F&B."
       ],
       "dependencies": [
         "Active/passive engagement classification logic",
@@ -1271,9 +1271,9 @@
       "theme": "demand_timing",
       "what_it_is": "Connects each zone's temporal traffic and dwell patterns to the flight schedule that produced them — explaining why a zone peaks at a given hour.",
       "output_form": "A time-of-day line chart of zone traffic and dwell with the departure schedule overlaid, so each peak can be traced to the flights that caused it.",
-      "decision_enabled": "Predicts future peak/off-peak patterns from the published schedule; enables proactive staffing, promotional calendars, and concessionaire briefings before schedule changes take effect.",
+      "decision_enabled": "Predicts future peak/off-peak patterns from the published schedule; enables proactive staffing, promotional calendars, and tenant briefings before schedule changes take effect.",
       "examples": [
-        "Zone B peaks every day at 10am. The flight-linked data shows this corresponds to three long-haul departures between 11:30am-12:30pm - passengers arriving 90 minutes early create the peak. When the summer schedule drops one of those flights, the commercial team can tell Zone B's concessionaires in advance to reduce morning staffing.",
+        "Zone B peaks every day at 10am. The flight-linked data shows this corresponds to three long-haul departures between 11:30am-12:30pm - passengers arriving 90 minutes early create the peak. When the summer schedule drops one of those flights, the commercial team can tell Zone B's tenants in advance to reduce morning staffing.",
         "A zone shows two daily peaks of roughly equal size - 10am and 4pm. The flight data reveals the 10am peak is driven by high-spending long-haul passengers while the 4pm peak is driven by short-haul commuters who rarely shop. The two peaks have equal headcount but vastly different commercial value. Without flight context, the commercial team would treat them identically."
       ],
       "dependencies": [
@@ -1308,7 +1308,7 @@
       "output_form": "A time-of-day line chart of revenue per hour per zone, with the most productive windows ranked.",
       "decision_enabled": "Calculates the revenue cost of off-peak periods, finds windows where traffic is high but spending is low, and schedules promotions into the highest-value windows.",
       "examples": [
-        "A food court zone shows steady footfall from 11am-8pm but revenue spikes at 12-2pm and 6-8pm (mealtimes) with low spending between. The concessionaire learns that afternoon footfall is passengers sitting and using WiFi, not eating. Staffing should follow the revenue curve, not the footfall curve.",
+        "A food court zone shows steady footfall from 11am-8pm but revenue spikes at 12-2pm and 6-8pm (mealtimes) with low spending between. The tenant learns that afternoon footfall is passengers sitting and using WiFi, not eating. Staffing should follow the revenue curve, not the footfall curve.",
         "A retail zone shows its highest revenue during an off-peak traffic period - late evening when footfall drops 60%. The remaining passengers are almost entirely long-haul leisure travellers with time and spending intent. The zone's revenue-per-visitor during this \"quiet\" period is five times higher than during the busy morning. Cutting evening operating hours to save costs would destroy the zone's most profitable window."
       ],
       "dependencies": [
@@ -1394,7 +1394,7 @@
       "decision_enabled": "Times push notifications and featured promotions to demand peaks; can reveal that extending concession hours slightly would sustain existing digital demand.",
       "examples": [
         "Commerce browsing for F&B peaks at 11am-1pm and 5-7pm (mealtimes). Retail browsing peaks at 2-4pm (the post-lunch, pre-evening browsing window). The commercial team schedules F&B push notifications for 10:30am and 4:30pm - just before the demand peaks - to capture passengers before they make a decision independently.",
-        "Commerce feature usage drops to near zero after 8pm despite steady passenger volumes. Investigation reveals the concessions themselves start closing at 8pm, and the app's commerce listings show \"closing soon\" or reduced menus. The digital engagement drops because the physical offering drops. This reveals an opportunity: if concessionaires extended hours by even 30 minutes, the digital demand might sustain - the passengers are still there and still browsing at 7:45pm."
+        "Commerce feature usage drops to near zero after 8pm despite steady passenger volumes. Investigation reveals the concessions themselves start closing at 8pm, and the app's commerce listings show \"closing soon\" or reduced menus. The digital engagement drops because the physical offering drops. This reveals an opportunity: if tenants extended hours by even 30 minutes, the digital demand might sustain - the passengers are still there and still browsing at 7:45pm."
       ],
       "dependencies": [
         "Commerce features",
@@ -1410,7 +1410,7 @@
       "output_form": "A time-of-day line chart of the active engagement rate.",
       "decision_enabled": "Optimises content delivery to high-engagement windows; can surface repeating micro-patterns (e.g. a daily pre-boarding dip) that a 'while you wait' micro-challenge could capture.",
       "examples": [
-        "Active engagement is 60% during mid-morning, drops to 30% during the lunch hour (passengers are eating, not using the app), and recovers to 55% in the afternoon. AirPal schedules challenge launches and push notifications for mid-morning and afternoon, and avoids the lunch dip. Concessionaires are told that morning and afternoon are the prime windows for digitally-driven traffic.",
+        "Active engagement is 60% during mid-morning, drops to 30% during the lunch hour (passengers are eating, not using the app), and recovers to 55% in the afternoon. AirPal schedules challenge launches and push notifications for mid-morning and afternoon, and avoids the lunch dip. Tenants are told that morning and afternoon are the prime windows for digitally-driven traffic.",
         "Active engagement drops every day at exactly 3:15pm for 20 minutes, then recovers. The cause: a popular airline's flight boards at 3:30pm, and the 15-minute pre-boarding window turns active users into passive gate-waiters. This micro-pattern repeats daily. AirPal could deploy a \"while you wait\" micro-challenge specifically for this 3:15pm window - a quick game that keeps passengers engaged during the boarding queue rather than losing them to passive mode."
       ],
       "dependencies": [
@@ -1425,9 +1425,9 @@
       "theme": "tenant_lease",
       "what_it_is": "Segments store-level capture rates by flight type — what percentage of passengers on each flight type who passed a store actually entered it.",
       "output_form": "A ranked table of stores showing capture rate (entries per hundred passers-by) segmented by flight type.",
-      "decision_enabled": "Lets concessionaires and the commercial team evaluate tenant performance fairly against the relevant audience (e.g. a duty-free store's 'low' capture is strong against long-haul passers-by).",
+      "decision_enabled": "Lets tenants and the commercial team evaluate tenant performance fairly against the relevant audience (e.g. a duty-free store's 'low' capture is strong against long-haul passers-by).",
       "examples": [
-        "A duty-free store captures 14% of long-haul international passersby but only 2% of short-haul domestic passengers. This is expected - domestic passengers can't use duty-free. The concessionaire's \"low\" overall capture rate of 6% is actually a strong 14% when measured against the relevant audience.",
+        "A duty-free store captures 14% of long-haul international passersby but only 2% of short-haul domestic passengers. This is expected - domestic passengers can't use duty-free. The tenant's \"low\" overall capture rate of 6% is actually a strong 14% when measured against the relevant audience.",
         "A bookshop captures passengers from budget airlines at a higher rate than from full-service carriers. Investigation reveals budget airline passengers have longer wait times (earlier arrival, no lounge access) and are more likely to browse. The bookshop's best commercial opportunity isn't the premium passenger - it's the budget traveller with time to kill."
       ],
       "dependencies": [
@@ -1463,8 +1463,8 @@
       "output_form": "A full funnel per store — passby, entry, transaction, revenue — with capture rate, purchase rate and average basket.",
       "decision_enabled": "The most granular tenant-performance metric possible; each funnel stage can be optimised independently (low capture = storefront problem; low in-store conversion = product/pricing/staffing).",
       "examples": [
-        "A store shows 8% capture rate (good) but only 10% in-store conversion (poor) - many people enter but few buy. The problem is inside the store (product, pricing, layout) not at the storefront. The concessionaire can focus improvement efforts on in-store experience rather than wasting money on window displays.",
-        "A store shows declining overall revenue, and the concessionaire blames reduced footfall. The full funnel reveals footfall past the store is actually up 15%, but capture rate has dropped from 12% to 5%. Something changed at the storefront level - perhaps a neighbouring tenant's renovation blocked the window display, or new signage is directing traffic past without stopping. The footfall blame is wrong; the capture-rate problem is specific and fixable."
+        "A store shows 8% capture rate (good) but only 10% in-store conversion (poor) - many people enter but few buy. The problem is inside the store (product, pricing, layout) not at the storefront. The tenant can focus improvement efforts on in-store experience rather than wasting money on window displays.",
+        "A store shows declining overall revenue, and the tenant blames reduced footfall. The full funnel reveals footfall past the store is actually up 15%, but capture rate has dropped from 12% to 5%. Something changed at the storefront level - perhaps a neighbouring tenant's renovation blocked the window display, or new signage is directing traffic past without stopping. The footfall blame is wrong; the capture-rate problem is specific and fixable."
       ],
       "dependencies": [
         "POS data integration (requires concessionaire cooperation)",
@@ -1497,7 +1497,7 @@
       "output_form": "A paired bar chart per store comparing capture rate for passers-by who had searched a relevant category against those who hadn't.",
       "decision_enabled": "The most direct measure of how intent translates to store-level behaviour; lets AirPal value each generated search query and shows how passengers categorise stores versus how retailers do.",
       "examples": [
-        "Passengers who searched for \"watches\" and walked past the watch store entered at 22%. Passengers who walked past without searching entered at 4%. The 18-percentage-point capture premium from intent means every search AirPal stimulates for a relevant category dramatically increases that store's capture. The concessionaire can calculate the value of each AirPal-generated search query.",
+        "Passengers who searched for \"watches\" and walked past the watch store entered at 22%. Passengers who walked past without searching entered at 4%. The 18-percentage-point capture premium from intent means every search AirPal stimulates for a relevant category dramatically increases that store's capture. The tenant can calculate the value of each AirPal-generated search query.",
         "Passengers who searched for \"gifts\" walk past a luxury jewellery store and enter at 12% - much higher than the 2% organic capture rate. But the jewellery store doesn't consider itself a \"gift\" shop. The search data reveals that passengers categorise stores differently than retailers categorise themselves. The store could increase capture further by positioning itself as a gift destination in AirPal's commerce listings - aligning its digital presence with how passengers actually think about it."
       ],
       "dependencies": [
@@ -1514,7 +1514,7 @@
       "output_form": "A paired bar chart per store comparing capture rate for challenge completers against organic passers-by.",
       "decision_enabled": "The most commercially meaningful metric for sponsored-challenge pricing (sponsors pay for store entries, not passbys); flags where luxury needs a different challenge design.",
       "examples": [
-        "Challenge-completing passengers who pass a store near the challenge endpoint enter at 15%. Organic passersby enter at 4%. The gamification triples the store's capture rate from challenge-driven traffic. At a known average transaction value, each challenge completion has a calculable value to the concessionaire.",
+        "Challenge-completing passengers who pass a store near the challenge endpoint enter at 15%. Organic passersby enter at 4%. The gamification triples the store's capture rate from challenge-driven traffic. At a known average transaction value, each challenge completion has a calculable value to the tenant.",
         "A challenge ending near a luxury store drives high capture from challenge participants - but the participants browse and leave without buying. The in-store conversion rate for challenge-driven visitors is much lower than for organic visitors who sought out the store deliberately. The challenge delivers curious browsers, not intentional shoppers. For high-ticket luxury, challenges might need a different design - perhaps ending with a specific product highlight or personal shopper prompt rather than just proximity."
       ],
       "dependencies": [
@@ -1548,8 +1548,8 @@
       "output_form": "A paired bar chart per store comparing capture rate for passers-by who viewed that store's listing against those who didn't.",
       "decision_enabled": "The core justification for AirPal's commerce referral revenue model; shows the listing can be the single most effective driver of store entry — and that value depends on listing content quality.",
       "examples": [
-        "Passengers who viewed a store's listing enter at 28%. Non-viewers enter at 5%. The commerce listing is the single most effective driver of store entry - more impactful than window displays, signage, or location. The concessionaire can calculate the value of each listing view in terms of incremental store entries.",
-        "A store's listing shows high view counts but its entry rate from viewers is only 8% - barely above the 5% organic rate. The listing isn't converting digital interest to physical visits. Investigation reveals the listing has poor photos and no compelling description - it reads like a directory entry, not an invitation. The concessionaire invests in better listing content (professional photos, menu highlights, limited-time offers) and the viewer entry rate jumps to 22%. The commerce feature's value depends entirely on content quality - a lesson for AirPal's onboarding of new concessionaires."
+        "Passengers who viewed a store's listing enter at 28%. Non-viewers enter at 5%. The commerce listing is the single most effective driver of store entry - more impactful than window displays, signage, or location. The tenant can calculate the value of each listing view in terms of incremental store entries.",
+        "A store's listing shows high view counts but its entry rate from viewers is only 8% - barely above the 5% organic rate. The listing isn't converting digital interest to physical visits. Investigation reveals the listing has poor photos and no compelling description - it reads like a directory entry, not an invitation. The tenant invests in better listing content (professional photos, menu highlights, limited-time offers) and the viewer entry rate jumps to 22%. The commerce feature's value depends entirely on content quality - a lesson for AirPal's onboarding of new tenants."
       ],
       "dependencies": [
         "Commerce features",
@@ -1644,7 +1644,7 @@
         "what does this cost us to set up",
         "who pays for the hardware"
       ],
-      "body": "AirPal brings the app, the beacon hardware and its installation, the floor-plan mapping, and live flight data. The airport brings access — and, for a subset of capabilities, data it already holds.\n\nAirPal supplies the passenger app and everything measured through it; the Bluetooth beacon network, including hardware, installation, commissioning and upkeep, carried within the subscription rather than as capital expenditure; the terminal floor plan drawn as mapped zones; and flight and gate data, sourced commercially, so no flight-system integration is needed to begin.\n\nThe airport supplies site access and mounting permission for the beacon install. Optionally, your own flight or AODB feed, which improves on the commercial source for real-time gate changes and actual timings. And security throughput figures, if you want the capabilities that price the commercial cost of queuing.\n\nYour concessionaires supply till data, which is required for anything connecting movement to money. This is the longest lead time in the programme, because it needs each tenant's agreement rather than yours alone. It is worth starting those conversations early, since revenue per minute of dwell and the store-level funnel both depend on it.\n\nTen capabilities in this catalogue need nothing from you at all beyond the app. Those are the sensible place to start.",
+      "body": "AirPal brings the app, the beacon hardware and its installation, the floor-plan mapping, and live flight data. The airport brings access — and, for a subset of capabilities, data it already holds.\n\nAirPal supplies the passenger app and everything measured through it; the Bluetooth beacon network, including hardware, installation, commissioning and upkeep, carried within the subscription rather than as capital expenditure; the terminal floor plan drawn as mapped zones; and flight and gate data, sourced commercially, so no flight-system integration is needed to begin.\n\nThe airport supplies site access and mounting permission for the beacon install. Optionally, your own flight or AODB feed, which improves on the commercial source for real-time gate changes and actual timings. And security throughput figures, if you want the capabilities that price the commercial cost of queuing.\n\nYour tenants supply till data, which is required for anything connecting movement to money. This is the longest lead time in the programme, because it needs each tenant's agreement rather than yours alone. It is worth starting those conversations early, since revenue per minute of dwell and the store-level funnel both depend on it.\n\nTen capabilities in this catalogue need nothing from you at all beyond the app. Those are the sensible place to start.",
       "related_capabilities": [
         "footfall_pos",
         "dwell_pos",
@@ -1700,7 +1700,7 @@
         "what is the quickest thing to switch on",
         "what happens before the beacons go in"
       ],
-      "body": "Ten of the eighty-three capabilities need nothing from the airport at all — no beacon install, no data feed, no integration project. They run on the app's own signals crossed with flight data AirPal already brings.\n\nWhat they have in common is that they measure intent rather than movement: what passengers search for, which challenges they complete, when they ask for directions, how engagement varies — each segmented by flight type and gate. That is a genuinely useful starting position for a commercial team, because intent is the thing an airport has never been able to see. A footfall counter tells you a passenger walked past a unit. None of them tell you the passenger was looking for a pharmacy and never found one.\n\nThe natural sequence from there runs in three moves. Start with the app-only capabilities to establish the passenger base and produce early demand findings. Add the beacon install, which unlocks by far the largest group — everything involving footfall, dwell, routes and heatmaps. And open concessionaire conversations about till data in parallel rather than afterwards, because that is the longest lead time and it gates everything connecting movement to money.\n\nEach capability in the catalogue carries a readiness badge showing which group it belongs to.",
+      "body": "Ten of the eighty-three capabilities need nothing from the airport at all — no beacon install, no data feed, no integration project. They run on the app's own signals crossed with flight data AirPal already brings.\n\nWhat they have in common is that they measure intent rather than movement: what passengers search for, which challenges they complete, when they ask for directions, how engagement varies — each segmented by flight type and gate. That is a genuinely useful starting position for a commercial team, because intent is the thing an airport has never been able to see. A footfall counter tells you a passenger walked past a unit. None of them tell you the passenger was looking for a pharmacy and never found one.\n\nThe natural sequence from there runs in three moves. Start with the app-only capabilities to establish the passenger base and produce early demand findings. Add the beacon install, which unlocks by far the largest group — everything involving footfall, dwell, routes and heatmaps. And open tenant conversations about till data in parallel rather than afterwards, because that is the longest lead time and it gates everything connecting movement to money.\n\nEach capability in the catalogue carries a readiness badge showing which group it belongs to.",
       "related_capabilities": [
         "search_flight",
         "search_gate",
@@ -1719,7 +1719,7 @@
         "what is pathway flow",
         "define these terms"
       ],
-      "body": "Dwell. How long a passenger stays in one area. Airport retail's most valuable currency, because spend tracks dwell more closely than it tracks footfall.\n\nFootfall. How many passengers pass through an area. In AirPal's case measured across the app-user panel, and so reported as shares and trends rather than absolute counts.\n\nCapture rate. Of the passengers who walked past a shop, the proportion who went in. The cleanest read on whether a unit is working, because it separates the shop's performance from its location's traffic.\n\nPassby. A passenger walking past a storefront without entering — the denominator underneath capture rate.\n\nRevenue per minute of dwell. Zone revenue divided by the time passengers spend there. It shows whether lingering in an area is commercially productive, and it is the basis for pricing a lease on productivity rather than floor area.\n\nMAG. Minimum Annual Guarantee — the floor a concessionaire commits to paying regardless of turnover. Setting it well needs evidence of realistic conversion, not gross footfall.\n\nActive versus passive engagement. Active means the passenger is interacting with the app; passive means they are present with it open but not engaging. The distinction matters commercially because the active group is the reachable audience.\n\nPathway flow. The routes passengers actually walk, including which way they turn at each decision point — as distinct from where they end up.\n\nHeatmap. A floor plan shaded by intensity. Traffic heatmaps shade by how many pass through; dwell heatmaps shade by how long they stay.\n\nPeak and off-peak. How a metric varies across the day, used to time staffing, promotions and sponsored activity.\n\nFIDS. Flight Information Display System — the live feed of flight numbers, gates and times.\n\nAODB. Airport Operational Database — the airport's own operational record of flights, usually more authoritative than a commercial feed for gate changes and actual timings.\n\nPOS. Point of sale — the tills in shops and food outlets.",
+      "body": "Dwell. How long a passenger stays in one area. Airport retail's most valuable currency, because spend tracks dwell more closely than it tracks footfall.\n\nFootfall. How many passengers pass through an area. In AirPal's case measured across the app-user panel, and so reported as shares and trends rather than absolute counts.\n\nCapture rate. Of the passengers who walked past a shop, the proportion who went in. The cleanest read on whether a unit is working, because it separates the shop's performance from its location's traffic.\n\nPassby. A passenger walking past a storefront without entering — the denominator underneath capture rate.\n\nRevenue per minute of dwell. Zone revenue divided by the time passengers spend there. It shows whether lingering in an area is commercially productive, and it is the basis for pricing a lease on productivity rather than floor area.\n\nMAG. Minimum Annual Guarantee — the floor a tenant commits to paying regardless of turnover. Setting it well needs evidence of realistic conversion, not gross footfall.\n\nActive versus passive engagement. Active means the passenger is interacting with the app; passive means they are present with it open but not engaging. The distinction matters commercially because the active group is the reachable audience.\n\nPathway flow. The routes passengers actually walk, including which way they turn at each decision point — as distinct from where they end up.\n\nHeatmap. A floor plan shaded by intensity. Traffic heatmaps shade by how many pass through; dwell heatmaps shade by how long they stay.\n\nPeak and off-peak. How a metric varies across the day, used to time staffing, promotions and sponsored activity.\n\nFIDS. Flight Information Display System — the live feed of flight numbers, gates and times.\n\nAODB. Airport Operational Database — the airport's own operational record of flights, usually more authoritative than a commercial feed for gate changes and actual timings.\n\nPOS. Point of sale — the tills in shops and food outlets.",
       "related_capabilities": [
         "dwell_pos",
         "store_pos",
