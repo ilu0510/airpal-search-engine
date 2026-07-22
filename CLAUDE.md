@@ -166,8 +166,15 @@ extending it.
 *Request* (conversational; the legacy single-turn `{ "query": "..." }` still works):
 
 ```json
-{ "messages": [ { "role": "user" | "assistant", "content": "..." } ] }
+{
+  "messages": [ { "role": "user" | "assistant", "content": "..." } ],
+  "conversationId": "<optional random per-thread id, for the question log>"
+}
 ```
+
+`conversationId` is optional and display-agnostic — the browser mints one per
+chat thread so the question log can group follow-ups. It identifies the
+*conversation*, never the visitor, and is sanitised server-side.
 
 *Response:*
 
@@ -203,7 +210,18 @@ read still exists and still means the same thing. Only one of `explainer`,
 > playbook steps — is resolved from `matrix.json` afterwards. So the same
 > capability is described identically on every request, and a hallucinated id
 > degrades to `can_answer: false` rather than inventing an answer. `related` for
-> a capability is up to 3 same-theme siblings ranked by shared metric/source.
+> a capability is up to 3 same-theme siblings ranked by shared metric/source; for
+> a **`none`** answer it is the 1–2 nearest capabilities the model nominated **by
+> id** (`nearest_ids`), resolved server-side.
+>
+> **The model never writes a capability name.** It is instructed to refer to
+> capabilities only by id, because a typed name can silently invert the two axes
+> — "Zone Footfall" is a metric, not a data source — and so describe a capability
+> that does not exist. Testing found exactly that in a `none` answer, which was
+> the one path where nothing was server-resolved. A guard in the route
+> (`unresolvableNames`) logs any name that still slips into `why_it_matters`; it
+> deliberately does **not** rewrite the prose, because a half-edited sentence in
+> front of an executive is worse than the original error.
 >
 > The capabilities list sent to the model carries only
 > `id, row, column, what_it_is, decision_enabled` — `theme`, `dependencies` and
@@ -281,7 +299,12 @@ Stack: **Next.js (App Router) + TypeScript + Tailwind CSS**, official
 | `app/page.tsx` | Client chat UI. Renders four answer kinds — capability, explainer, playbook, inventory — plus the no-match card; mounts the explorer overlay. **(→ AI search component)** |
 | `app/CapabilitiesExplorer.tsx` | Browse UI: value-area tiles → capability cards → detail, plus a "How it works" section listing the explainers. **(→ free-explore component)** |
 | `app/api/search/route.ts` | The only server route. Injects the three catalogues into the system prompt, forces the `report_answer` tool call, resolves the choice against the data. Holds `MODEL`, limits, rate-limit setup. |
+| `app/api/questions/route.ts` | Reads the question log back out. `GET`, JSON or CSV. **Fails closed:** no `QUESTIONS_ADMIN_KEY` → 503, wrong key → 401. Never unauthenticated. |
+| `app/admin/page.tsx` + `app/admin/QuestionLogViewer.tsx` | Internal viewer for the question log — key gate, summary stats, unanswered filter, CSV download. Unlinked from the product, `noindex`, disallowed in `robots.txt`. Not a pitch surface: plain by intent. |
 | `lib/capabilities.ts` | **Shared read model.** Types, data exports, and every derivation — `readinessFor`, `relatedFor`, `plainDependencies`, `inventoryFor`. Imported by *both* the route and the explorer so they cannot disagree. |
+| `lib/redis.ts` | The one Upstash client, shared by rate limiting and the question log. `null` when the env vars are absent — callers must handle that. |
+| `lib/question-log.ts` | Records and reads every question asked. Server-only — nothing under `app/` may import it from a *client* component (the admin viewer takes a **type-only** import, which is erased at build). |
+| `public/robots.txt` | Keeps `/admin` and `/api/` out of search indexes. |
 | `data/matrix.json` | Single source of truth. Ships to the browser — keep it prospect-safe. |
 | `data/internal-notes.json` | Analyst-only `difficulty` / `note` + open questions. **Never import from `app/`.** |
 | `scripts/check-data.js` | `npm run check:data` — validates ids resolve, dependencies are classified, and no internal metadata or placeholder has crept back into `matrix.json`. |
@@ -316,8 +339,9 @@ npm run check:data # validate data/matrix.json invariants — run before deployi
 | Var | Required | Notes |
 |-----|----------|-------|
 | `ANTHROPIC_API_KEY` | **yes** | server-side only |
-| `UPSTASH_REDIS_REST_URL` | optional locally | rate limiting; if absent, limiting is skipped with a warning |
+| `UPSTASH_REDIS_REST_URL` | optional locally | rate limiting **and the question log**; if absent, both are skipped with a warning |
 | `UPSTASH_REDIS_REST_TOKEN` | optional locally | — |
+| `QUESTIONS_ADMIN_KEY` | **yes in production** | password for `/admin` and `GET /api/questions`. Without it questions are still recorded but nobody can read them |
 
 Copy `.env.local.example` → `.env.local` and fill in.
 
@@ -373,7 +397,12 @@ Not yet built; the current code is the starting point:
    authored `output_form` per cell so the described output stops changing between
    demos. Internal analyst metadata was also moved out of `matrix.json`, which was
    shipping it to the browser.
-6. **Deploy** to Vercel on `data-analytics.airpal.co.uk`. ← next
+6. ~~**Track what gets asked**~~ ✅ done — every question is recorded to the
+   Upstash instance that already backs rate limiting (`lib/question-log.ts`),
+   readable at `/admin` behind `QUESTIONS_ADMIN_KEY`. The unanswered questions are
+   the point: each is a gap in `matrix.json` or a capability worth building. No IP
+   or visitor identifier is stored — see `docs/deploying.md` § The question log.
+7. **Deploy** to Vercel on `data-analytics.airpal.co.uk`. ← next
 
 ### Facts AirPal still owes this tool
 

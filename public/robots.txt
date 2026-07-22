@@ -1,0 +1,4 @@
+# The pitch surface is public and indexable. The internal question log is not.
+User-agent: *
+Disallow: /admin
+Disallow: /api/

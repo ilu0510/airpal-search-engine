@@ -114,6 +114,21 @@ export default function Home() {
   const bottomRef = useRef<HTMLDivElement>(null);
   const started = turns.length > 0;
 
+  // A random id for this thread, sent with every question so the server-side
+  // question log can group follow-ups together. Minted lazily on first send
+  // (never during render, which would differ between server and client) and
+  // cleared by "new chat". It identifies the conversation, never the visitor.
+  const conversationRef = useRef<string | null>(null);
+  function conversationId(): string {
+    if (!conversationRef.current) {
+      conversationRef.current =
+        typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+          ? crypto.randomUUID()
+          : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
+    }
+    return conversationRef.current;
+  }
+
   // Keep the latest turn in view as the conversation grows.
   useEffect(() => {
     if (started) bottomRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -164,7 +179,10 @@ export default function Home() {
       const res = await fetch("/api/search", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ messages: apiMessages }),
+        body: JSON.stringify({
+          messages: apiMessages,
+          conversationId: conversationId(),
+        }),
       });
       const data = await res.json();
       if (!res.ok) {
@@ -193,6 +211,7 @@ export default function Home() {
     setTurns([]);
     setInput("");
     setError(null);
+    conversationRef.current = null; // next question starts a new thread in the log
   }
 
   return (
@@ -570,6 +589,17 @@ function NoMatchAnswer({
       <p className="text-sm leading-relaxed text-stone-700">
         {result.why_it_matters}
       </p>
+
+      {/* The nearest real capabilities, resolved server-side from ids the model
+          chose. Previously a no-match was a dead end whose only route onward was
+          the whole catalogue; now it lands the reader on the closest thing that
+          does exist. */}
+      {result.related.length > 0 && (
+        <InfoBlock label="Closest capabilities we do cover">
+          <RelatedPills related={result.related} onOpen={onOpen} />
+        </InfoBlock>
+      )}
+
       <button
         onClick={() => onOpen()}
         className="mt-3 rounded text-sm font-medium text-brand transition-colors hover:text-brand-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-brand"

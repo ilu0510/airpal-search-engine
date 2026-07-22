@@ -37,8 +37,9 @@ npm run dev                        # http://localhost:3000
 | Var | Needed? | Notes |
 |---|---|---|
 | `ANTHROPIC_API_KEY` | **yes** | Server-side only. Ask Ming — don't create a second one, it splits the billing |
-| `UPSTASH_REDIS_REST_URL` | optional locally | Without it, rate limiting is skipped and the server logs a warning. Fine for local dev |
+| `UPSTASH_REDIS_REST_URL` | optional locally | Without it, rate limiting **and the question log** are skipped and the server logs a warning. Fine for local dev |
 | `UPSTASH_REDIS_REST_TOKEN` | optional locally | — |
+| `QUESTIONS_ADMIN_KEY` | **yes in production** | Password for `/admin` and `GET /api/questions`. Without it the log still records, but **nobody can read it** (the route fails closed with 503). Generate with `node -e "console.log(require('crypto').randomBytes(24).toString('base64url'))"` |
 
 **Watch out on Windows:** if you write `.env.local` with PowerShell's
 `Add-Content -Encoding utf8` or `Out-File`, it prepends a UTF-8 BOM that becomes
@@ -144,8 +145,23 @@ nameservers.
 `/api/search` is public with no auth, and every request is a **paid Claude call**.
 Upstash enforces **10 requests / minute / IP** (`app/api/search/route.ts`).
 
-If `UPSTASH_REDIS_REST_URL` / `_TOKEN` are missing in production, the route logs a
-warning and **serves traffic with no limit at all** — it fails open, not closed.
+**The limiter fails open in both directions.** If `UPSTASH_REDIS_REST_URL` /
+`_TOKEN` are missing, the route logs a warning and serves traffic with no limit at
+all. If they are *set but Upstash is unreachable*, the limiter call is caught and
+the request is answered anyway — logged as
+`[api/search] Rate limiter unavailable — serving WITHOUT a limit`.
+
+That second case is a deliberate trade: this is a pre-sales asset, and a tool that
+answers nothing in front of an airport executive costs more than an unmetered
+window. (Before this was added, an unreachable Upstash returned **500 on every
+question** — the whole tool went down with it.) The cost is real though: during an
+outage the endpoint is unprotected, and every request is a paid Claude call. If
+that warning appears in the Vercel logs, treat it as urgent.
+
+The Redis client is capped at **one retry** (`lib/redis.ts`) so an outage fails in
+~0.2s instead of the SDK's default ~4.4s of backoff — otherwise "fails open" would
+still feel like a hang.
+
 So if you ever recreate the Vercel project or rotate the Upstash database, verify
 the limiter is actually live rather than assuming:
 
@@ -155,6 +171,39 @@ curl -H "Authorization: Bearer $UPSTASH_REDIS_REST_TOKEN" \
 ```
 
 A non-empty result means requests are being counted.
+
+## The question log
+
+Every question asked of `/api/search` is recorded — the question as typed, which
+catalogue answered it, and which entry matched. It lives in the **same Upstash
+database** as the rate limiter (key `airpal:questions`, newest first, capped at
+5,000 entries), so there is no extra service to run or pay for.
+
+Read it at **`/admin`** and enter `QUESTIONS_ADMIN_KEY`. The page is unlinked from
+the product, `noindex`, and disallowed in `robots.txt`. Or go straight at the API:
+
+```bash
+curl -H "Authorization: Bearer $QUESTIONS_ADMIN_KEY" \
+  "https://data-analytics.airpal.co.uk/api/questions?limit=1000"
+
+# or a spreadsheet
+curl -o questions.csv \
+  "https://data-analytics.airpal.co.uk/api/questions?format=csv&key=$QUESTIONS_ADMIN_KEY"
+```
+
+**The number that matters is "Unanswered."** Every question the tool couldn't
+match is either a gap in `data/matrix.json` or a capability worth building —
+that's the point of collecting this. Read them before each pitch review.
+
+Writing to the log happens *after* the response is sent (`after()` in the route)
+and swallows its own errors, so it can never slow down or break an answer. If
+Upstash is unset, logging is silently skipped — the same fail-open behaviour as
+rate limiting.
+
+**Privacy:** no IP address and no visitor identifier is stored. `conversation` is
+a random id the browser mints per thread purely to group follow-ups; it means
+nothing outside the log. Keep it that way — this tool is pitched to airports on a
+privacy story.
 
 ## Model
 

@@ -1,8 +1,9 @@
-import { NextRequest, NextResponse } from "next/server";
+import { NextRequest, NextResponse, after } from "next/server";
 import Anthropic from "@anthropic-ai/sdk";
 import { Ratelimit } from "@upstash/ratelimit";
-import { Redis } from "@upstash/redis";
 
+import { redis } from "@/lib/redis";
+import { logQuestion, type AnswerKind } from "@/lib/question-log";
 import {
   CELLS,
   CELL_BY_ID,
@@ -36,20 +37,17 @@ export const runtime = "nodejs";
 // If Upstash env vars are absent we log a warning and skip limiting so that
 // local development still runs without a Redis instance.
 // ---------------------------------------------------------------------------
-const upstashUrl = process.env.UPSTASH_REDIS_REST_URL;
-const upstashToken = process.env.UPSTASH_REDIS_REST_TOKEN;
-
 let ratelimit: Ratelimit | null = null;
-if (upstashUrl && upstashToken) {
+if (redis) {
   ratelimit = new Ratelimit({
-    redis: new Redis({ url: upstashUrl, token: upstashToken }),
+    redis,
     limiter: Ratelimit.slidingWindow(10, "60 s"),
     prefix: "airpal-data-explorer",
     analytics: false,
   });
 } else {
   console.warn(
-    "[api/search] UPSTASH_REDIS_REST_URL / UPSTASH_REDIS_REST_TOKEN not set — rate limiting is DISABLED. Do not run like this in production."
+    "[api/search] UPSTASH_REDIS_REST_URL / UPSTASH_REDIS_REST_TOKEN not set — rate limiting and the question log are DISABLED. Do not run like this in production."
   );
 }
 
@@ -120,17 +118,19 @@ You are in a conversation. Use earlier turns for context, but answer the LATEST 
 - "playbook" — the user asked a broad commercial goal that genuinely needs several capabilities in sequence ("how do I raise retail revenue?", "how do I set lease prices?"). Set matched_id to the playbook id. Prefer a single capability when the question is specific; use a playbook only when one capability would be an incomplete answer.
 - "explainer" — the user asked how something works, how data is collected, how accurate it is, what they must supply, what it costs them, about privacy or GDPR, what they get on day one, or what a term means. Set matched_id to the explainer id.
 - "inventory" — the user described the data THEY already hold and asked what it unlocks ("we only have till data and our flight system — what could you tell us?"). Set available_sources to the data sources they mentioned, in their own words. Leave matched_id empty.
-- "none" — nothing in any catalogue matches. Leave matched_id empty.
+- "none" — a LAST RESORT, for a question the catalogues genuinely do not cover (aircraft maintenance, payroll, weather). Before choosing it, look through all three catalogues again: if a capability, explainer or playbook answers the question even partly, choose that kind instead. If you find yourself about to nominate a closely-related capability as "nearest", that capability was probably the answer — return it as "capability". Leave matched_id empty.
 
 Then write "why_it_matters": one short paragraph in the third person, about what an airport Head of Commercial can do with it. Say "the commercial team" or "the Head of Commercial". Never "you" or "your" — the browse catalogue is written in the third person, so the same capability must read the same way whether it is asked for or browsed to.
 - For "capability": the commercial decision it enables, grounded in that capability's decision_enabled.
 - For "playbook": why these steps in this order answer their goal.
 - For "explainer": a one-line framing of what the article covers. Keep it brief — the article body speaks for itself.
 - For "inventory": a brief, encouraging read of what their position allows.
-- For "none": say plainly that it is outside AirPal's current data model, and name the 1-2 closest capabilities that ARE covered, by their "<row> × <column>" names.
+- For "none": say plainly that it is outside AirPal's current data model, and describe in words the nearest ground AirPal DOES cover. Put the ids of the 1-2 closest real capabilities in "nearest_ids" — the tool renders their names beneath your paragraph. ALWAYS give at least one id, however far the question sits from the catalogue: a no-match must still leave the reader somewhere to go, and there is always a closest capability.
 
 ## Tone and truthfulness
-Concrete and commercial, as if briefing an airport Head of Commercial. No hedging, no apologies, no meta-commentary. Use the "×" character between row and column.
+Concrete and commercial, as if briefing an airport Head of Commercial. No hedging, no apologies, no meta-commentary.
+
+Never write a capability's "<metric> × <source>" name in your prose. Refer to capabilities only by putting their ids in the tool's id fields; every name shown to the user is resolved from the catalogue and rendered for you. A name you type can silently invert the two axes and describe a capability that does not exist — an id cannot.
 
 AirPal measures a panel of passengers who use the AirPal app — not every passenger in the terminal. Speak in shares, rates, ratios and trends. Never promise absolute passenger head counts. (Revenue from till data is the exception: that is a complete record, not a sample.)
 
@@ -162,21 +162,33 @@ const ANSWER_TOOL: Anthropic.Tool = {
         description:
           "Only for kind 'inventory': the data sources the user said they already have, in their own words. Empty array otherwise.",
       },
+      nearest_ids: {
+        type: "array",
+        items: { type: "string" },
+        description:
+          "For kind 'none': the exact ids of the 1-2 closest capabilities that ARE covered — never empty, always at least one. The tool renders their names, so never write capability names in prose. Empty array for every other kind.",
+      },
       why_it_matters: {
         type: "string",
         description:
           "One short paragraph addressed to an airport Head of Commercial, following the rules for the chosen kind.",
       },
     },
-    required: ["kind", "matched_id", "available_sources", "why_it_matters"],
+    required: [
+      "kind",
+      "matched_id",
+      "available_sources",
+      "nearest_ids",
+      "why_it_matters",
+    ],
   },
 };
 
 // ---------------------------------------------------------------------------
 // Shapes
 // ---------------------------------------------------------------------------
-type AnswerKind = "capability" | "explainer" | "playbook" | "inventory" | "none";
-
+// `AnswerKind` is imported from lib/question-log, which records it — one
+// declaration, so the log and the response contract cannot drift apart.
 const ANSWER_KINDS: AnswerKind[] = [
   "capability",
   "explainer",
@@ -189,6 +201,8 @@ interface ModelResult {
   kind: AnswerKind;
   matched_id: string | null;
   available_sources: string[];
+  /** Only for kind "none": ids of the closest covered capabilities. */
+  nearest_ids: string[];
   why_it_matters: string;
 }
 
@@ -257,6 +271,9 @@ function normalizeModel(parsed: unknown): ModelResult {
     matched_id: typeof p.matched_id === "string" ? p.matched_id : null,
     available_sources: Array.isArray(p.available_sources)
       ? p.available_sources.filter((s): s is string => typeof s === "string")
+      : [],
+    nearest_ids: Array.isArray(p.nearest_ids)
+      ? p.nearest_ids.filter((s): s is string => typeof s === "string")
       : [],
     why_it_matters:
       typeof p.why_it_matters === "string" ? p.why_it_matters : "",
@@ -391,12 +408,74 @@ function resolve(model: ModelResult): SearchResult {
     };
   }
 
-  return base;
+  // kind "none". The model nominates the closest covered capabilities by id and
+  // the names are resolved here, so a no-match can point somewhere useful
+  // without the model ever typing a capability name. An id that doesn't exist
+  // is silently dropped rather than shown.
+  return {
+    ...base,
+    related: model.nearest_ids
+      .map((id) => CELL_BY_ID.get(id))
+      .filter((c): c is NonNullable<typeof c> => Boolean(c))
+      .slice(0, MAX_RELATED)
+      .map((c) => ({ id: c.id, name: capabilityName(c) })),
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Guard: the model is instructed never to write a capability name in prose,
+// because a typed name can invert the two axes — "Zone Footfall" is a metric,
+// not a data source — and so describe a capability that does not exist. Ids
+// cannot do that. This catches any slip and puts it in the server log, rather
+// than rewriting the paragraph: a half-edited sentence in front of an airport
+// executive is worse than the original mistake.
+// ---------------------------------------------------------------------------
+const ROW_NAMES = [...new Set(CELLS.map((c) => c.row))].sort(
+  (a, b) => b.length - a.length
+);
+const COLUMN_NAMES = [...new Set(CELLS.map((c) => c.column))].sort(
+  (a, b) => b.length - a.length
+);
+const REAL_NAMES = new Set(CELLS.map(capabilityName));
+
+/** Every "<something> × <something>" in the prose that is not a real capability. */
+function unresolvableNames(prose: string): string[] {
+  const stray: string[] = [];
+  for (let i = 0; i < prose.length; i++) {
+    if (prose[i] !== "×") continue;
+    const left = prose.slice(Math.max(0, i - 70), i).trim();
+    const right = prose.slice(i + 1).replace(/^\s+/, "");
+    const row = ROW_NAMES.find((r) => left.endsWith(r));
+    const column = COLUMN_NAMES.find((c) => right.startsWith(c));
+    if (row && column && REAL_NAMES.has(`${row} × ${column}`)) continue;
+    stray.push(`…${left.slice(-40)} × ${right.slice(0, 40)}…`);
+  }
+  return stray;
 }
 
 function wordCount(s: string): number {
   const t = s.trim();
   return t ? t.split(/\s+/).length : 0;
+}
+
+/** What the question log records as the human-readable match. */
+function matchedLabel(r: SearchResult): string | null {
+  if (r.kind === "capability") return r.matched_capability;
+  if (r.kind === "explainer") return r.explainer?.title ?? null;
+  if (r.kind === "playbook") return r.playbook?.title ?? null;
+  return null;
+}
+
+/**
+ * A random per-thread id minted by the browser, used only to group follow-up
+ * questions in the log. Sanitised and bounded because it is untrusted input;
+ * absent on the legacy single-turn shape.
+ */
+function readConversationId(body: unknown): string | null {
+  const raw = (body as { conversationId?: unknown })?.conversationId;
+  if (typeof raw !== "string") return null;
+  const clean = raw.replace(/[^A-Za-z0-9_-]/g, "").slice(0, 64);
+  return clean.length > 0 ? clean : null;
 }
 
 // Accepts either the conversational shape { messages: [...] } or the legacy
@@ -478,22 +557,48 @@ export async function POST(req: NextRequest) {
     const { messages } = read;
 
     // --- Rate limit --------------------------------------------------------
+    // An Upstash outage must not take the tool down. This is a pre-sales asset:
+    // a demo that answers nothing in front of an airport executive costs more
+    // than an unmetered window, so the limiter fails OPEN.
+    //
+    // Only the infrastructure call is guarded, and the 429 is returned outside
+    // the try. Wrapping the whole block would mean a single Redis wobble
+    // silently disabled rate limiting altogether — turning a rare outage into a
+    // permanent hole.
+    let overLimit: { limit: number; remaining: number; reset: number } | null =
+      null;
     if (ratelimit) {
-      const ip = getClientIp(req);
-      const { success, limit, remaining, reset } = await ratelimit.limit(ip);
-      if (!success) {
-        return NextResponse.json(
-          { error: "Rate limit exceeded. Please try again in a moment." },
-          {
-            status: 429,
-            headers: {
-              "X-RateLimit-Limit": String(limit),
-              "X-RateLimit-Remaining": String(remaining),
-              "X-RateLimit-Reset": String(reset),
-            },
-          }
+      try {
+        const result = await ratelimit.limit(getClientIp(req));
+        if (!result.success) {
+          overLimit = {
+            limit: result.limit,
+            remaining: result.remaining,
+            reset: result.reset,
+          };
+        }
+      } catch (err) {
+        // Serving unlimited is the deliberate trade-off — log loudly so the
+        // window is visible in Vercel's logs rather than passing silently.
+        console.error(
+          "[api/search] Rate limiter unavailable — serving WITHOUT a limit:",
+          err instanceof Error ? err.message : "unknown error"
         );
       }
+    }
+
+    if (overLimit) {
+      return NextResponse.json(
+        { error: "Rate limit exceeded. Please try again in a moment." },
+        {
+          status: 429,
+          headers: {
+            "X-RateLimit-Limit": String(overLimit.limit),
+            "X-RateLimit-Remaining": String(overLimit.remaining),
+            "X-RateLimit-Reset": String(overLimit.reset),
+          },
+        }
+      );
     }
 
     // --- API key -----------------------------------------------------------
@@ -508,6 +613,7 @@ export async function POST(req: NextRequest) {
 
     // --- Call the model (forced structured output) -------------------------
     const anthropic = new Anthropic({ apiKey });
+    const startedAt = Date.now();
 
     const message = await anthropic.messages.create({
       model: MODEL,
@@ -538,7 +644,36 @@ export async function POST(req: NextRequest) {
     }
 
     // --- Resolve against the data (never trust a hallucinated id) ----------
-    return NextResponse.json(resolve(model), { status: 200 });
+    const result = resolve(model);
+
+    // Names are meant to come from ids alone; surface any that didn't.
+    const stray = unresolvableNames(result.why_it_matters);
+    if (stray.length > 0) {
+      console.warn(
+        "[api/search] Model wrote capability name(s) in prose that do not resolve:",
+        stray.join(" | ")
+      );
+    }
+
+    // --- Record the question -----------------------------------------------
+    // Runs after the response is flushed, so it costs the user nothing. It also
+    // cannot fail the request: logQuestion swallows its own errors.
+    const question = messages[messages.length - 1].content;
+    after(
+      logQuestion({
+        ts: new Date().toISOString(),
+        conversation: readConversationId(body),
+        turn: messages.filter((m) => m.role === "user").length,
+        question,
+        kind: result.kind,
+        can_answer: result.can_answer,
+        matched_id: result.matched_id,
+        matched: matchedLabel(result),
+        ms: Date.now() - startedAt,
+      })
+    );
+
+    return NextResponse.json(result, { status: 200 });
   } catch (err) {
     // Never log the API key; log only a safe message.
     console.error(
