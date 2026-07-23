@@ -1725,6 +1725,31 @@
         "store_pos",
         "footfall_active_passive"
       ]
+    },
+    {
+      "id": "sharing-across-airports",
+      "title": "Sharing data across airports",
+      "summary": "What travels between airports, what never does, and the permission each side needs.",
+      "question_forms": [
+        "can i see how other airports are performing",
+        "how does my capture rate compare to other airports",
+        "what data do you share with other airports",
+        "what do you not share",
+        "can other airports see my numbers",
+        "is my airport named",
+        "do i have to share data to get this",
+        "can i opt out of sharing",
+        "what about my tenants sales data",
+        "how do we compare to the industry average",
+        "are we normal",
+        "when will benchmarking be available"
+      ],
+      "body": "Yes. You can see how other airports perform, on the terms below. What travels across the network are rates. The share of passers-by who enter a store. How long passengers stay in a zone. Revenue per minute of dwell. Rates compare fairly between airports of any size, because they measure how well space works rather than how big it is.\n\nEach of your units is measured against what the network expects of a unit like it. A shop with heavy passing traffic and long dwell is held to a higher standard than one at a quiet gate. So a low capture rate shows up as underperformance only when the traffic was there to convert.\n\nNo airport is named. No tenant is named. You will not see another airport's passenger numbers or total revenue. You see the spread of results across the network, and where each of your own units sits within it.\n\nAirports that contribute receive the benchmarks. You see figures from airports that agreed to share them, and yours reach others on the same terms. Till data belongs to your tenants, so anything built from revenue needs their agreement as well as yours. The comparison switches on once enough airports are contributing for the figures to stay anonymous.",
+      "related_capabilities": [
+        "dwell_pos",
+        "store_pos",
+        "footfall_pos"
+      ]
     }
   ],
   "playbooks": [
