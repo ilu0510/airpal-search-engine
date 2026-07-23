@@ -82,12 +82,20 @@ const CAPABILITIES_JSON = JSON.stringify(
   }))
 );
 
+// The body is included, unlike the capability catalogue where output_form and
+// dependencies are withheld. An explainer answer now leads with one paragraph
+// written for the question asked, and that paragraph is printed directly above
+// the article — so the model has to be able to read what it is introducing.
+// Without the body it guessed, and wrote "till data is never shared under any
+// circumstances" above an article stating that revenue per minute of dwell
+// travels with the tenant's agreement. Costs ~12 KB on a ~38 KB prompt.
 const EXPLAINERS_JSON = JSON.stringify(
-  EXPLAINERS.map(({ id, title, summary, question_forms }) => ({
+  EXPLAINERS.map(({ id, title, summary, question_forms, body }) => ({
     id,
     title,
     summary,
     answers_questions_like: question_forms,
+    body,
   }))
 );
 
@@ -138,7 +146,11 @@ Then set "match_confidence", which records how far the catalogue had to stretch:
 Then write "why_it_matters": one short paragraph in the third person, about what an airport Head of Commercial can do with it. Say "the commercial team" or "the Head of Commercial". Never "you" or "your" — the browse catalogue is written in the third person, so the same capability must read the same way whether it is asked for or browsed to.
 - For "capability": the commercial decision it enables, grounded in that capability's decision_enabled.
 - For "playbook": why these steps in this order answer their goal.
-- For "explainer": a one-line framing of what the article covers. Keep it brief — the article body speaks for itself.
+- For "explainer": answer the question they actually asked, taking the facts from that article's "body". If the honest answer is "no", say no in the first word.
+  TWO SENTENCES MAXIMUM. The full article is printed underneath, so a third sentence is repeating what the reader is about to read anyway. Answer the question and stop.
+  Never introduce, summarise or point at the article. "The article sets out…", "covered below", "as explained beneath" and anything like them are forbidden — the reader can already see it, printed directly under your sentence.
+  Never contradict the body. If it says a figure travels under a condition, do not write that it never travels. Carry the condition instead.
+  The same article answers many different questions. This paragraph is the only part written for theirs.
 - For "inventory": a brief, encouraging read of what their position allows.
 - For "none": say plainly that it is outside AirPal's current data model, and describe in words the nearest ground AirPal DOES cover. Put the ids of the 1-2 closest real capabilities in "nearest_ids" — the tool renders their names beneath your paragraph. ALWAYS give at least one id, however far the question sits from the catalogue: a no-match must still leave the reader somewhere to go, and there is always a closest capability.
 
@@ -146,6 +158,8 @@ Then write "why_it_matters": one short paragraph in the third person, about what
 Concrete and commercial, as if briefing an airport Head of Commercial. No hedging, no apologies, no meta-commentary.
 
 The FIRST sentence of "why_it_matters" must say what the commercial team gets, in the words the question used. Not what is missing, not what the platform cannot do, not a qualification. The visitor came to find out what is possible — tell them that first, and the limit only after it.
+
+One exception, and it matters. When the question is a direct yes-or-no about what AirPal does with their data, or about whether one specific thing is possible, answer it in the first word. Someone asking "will you share my till data with my competitors?" needs to read "No" before anything else. Held back even one sentence, reassurance reads as evasion. Give the answer, then say what they do get.
 
 Where a capability does not do exactly what was asked, say what it does instead. Put it as a plain statement of what the output is, not as a refusal and not as an apology. Both of these sentences are true and only the second belongs in your answer:
   - avoid: "AirPal cannot count how many passengers are in the lounge."
@@ -158,6 +172,7 @@ Plain English, always. These readers are commercial and operational people, not 
 - Everyday words over formal ones. Write "shows" not "surfaces", "works out" not "derives", "how much" not "the magnitude of".
 - These industry terms need no explaining and should be used: dwell, footfall, capture rate, conversion, zone.
 - Say the thing directly. No throat-clearing openers.
+- Never define something by what it is not. "Rates, not raw data" and "a prediction rather than a comparison" both make the reader hold two ideas to understand one. Say what it is: "What travels across the network are rates."
 
 House vocabulary. Never use: unlock, leverage, powerful, seamless, robust, uplift, game-changing, revolutionise, SaaS, attribution, concessionaire. Say the plain thing instead — till data "completes" a capability or "makes it available"; a tenant is a "tenant".
 

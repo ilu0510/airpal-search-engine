@@ -824,7 +824,20 @@ function ExplainerAnswer({
         {article.title}
       </h2>
 
-      <div className="mt-3 flex flex-col gap-3">
+      {/* The article body is authored and identical for every question that
+          reaches it, which is what keeps a method answer consistent between
+          demos. This paragraph is the only part written for the question that
+          was actually asked — without it, "can I see a named airport?" and
+          "will you share my till data?" returned the same words. */}
+      {result.why_it_matters && (
+        <InfoBlock label="The short answer">
+          <p className="text-sm font-medium leading-relaxed text-brand-ink">
+            {result.why_it_matters}
+          </p>
+        </InfoBlock>
+      )}
+
+      <div className="mt-4 flex flex-col gap-3">
         {article.body.split("\n\n").map((para, i) => (
           <p key={i} className="text-sm leading-relaxed text-stone-700">
             {para}
