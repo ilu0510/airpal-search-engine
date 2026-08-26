@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, FormEvent, KeyboardEvent } from "react";
 import CapabilitiesExplorer from "./CapabilitiesExplorer";
+import WelcomeModal from "./WelcomeModal";
 import AirPalLogo from "./AirPalLogo";
 import { track, sessionId, type EventSource } from "@/lib/track";
 
@@ -73,6 +74,8 @@ type Turn =
   | { role: "user"; text: string }
   | { role: "assistant"; result: SearchResult };
 
+const WELCOME_SEEN_KEY = "airpal-welcome-seen";
+
 const MAX_WORDS = 500;
 const MAX_CHARS = 8000; // safety backstop for the textarea and server
 
@@ -126,6 +129,34 @@ export default function Home() {
   const [explorerCapabilityId, setExplorerCapabilityId] = useState<
     string | null
   >(null);
+
+  // First-visit welcome. Starts closed and is opened from an effect, never from
+  // render: reading storage during render would differ between the server and
+  // the client and flash the modal on every hydration.
+  //
+  // `localStorage` — not the in-memory `session` id the logs use — because this
+  // is a dismissal the visitor made and would expect to stick past a refresh.
+  // It stores a preference, not an identifier, so it leaves the "no visitor
+  // identifier" promise in lib/track.ts and the privacy explainer intact.
+  const [welcomeOpen, setWelcomeOpen] = useState(false);
+  useEffect(() => {
+    try {
+      if (!localStorage.getItem(WELCOME_SEEN_KEY)) setWelcomeOpen(true);
+    } catch {
+      // Private mode or blocked storage: show it. A repeated modal is a far
+      // smaller failure than never setting the expectation at all.
+      setWelcomeOpen(true);
+    }
+  }, []);
+
+  function dismissWelcome() {
+    setWelcomeOpen(false);
+    try {
+      localStorage.setItem(WELCOME_SEEN_KEY, "1");
+    } catch {
+      // Nothing to do — it reappears next load, which is acceptable.
+    }
+  }
 
   const bottomRef = useRef<HTMLDivElement>(null);
   const started = turns.length > 0;
@@ -384,6 +415,8 @@ export default function Home() {
           </div>
         </>
       )}
+
+      {welcomeOpen && <WelcomeModal onClose={dismissWelcome} />}
 
       {explorerOpen && (
         <CapabilitiesExplorer
